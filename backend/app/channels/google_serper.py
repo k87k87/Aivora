@@ -32,7 +32,9 @@ class GoogleSerperChannel(ChannelAdapter):
                 prompt=prompt,
                 country_code=country_code,
                 city=business.city,
-                country=business.country
+                country=business.country,
+                target_name=business.name,
+                target_website=business.website
             )
             # Cache if successful
             if not serper_res.get("error"):
@@ -112,7 +114,7 @@ class GoogleSerperChannel(ChannelAdapter):
                     score = snip_score
                     reason = snip_reason
 
-            if is_match and not found:
+            if is_match and (not found or (matched_rank is not None and pos < matched_rank)):
                 found = True
                 matched_rank = pos
                 matched_type = "organic"

@@ -1,20 +1,48 @@
+import asyncio
 import logging
 from typing import Dict, Any, List, Optional
 import httpx
 from app.config import settings
 from app.services.http_client import get_http_client
+from app.services.matcher import match_business
 
 logger = logging.getLogger(__name__)
+
+SERPER_SEMAPHORE = asyncio.Semaphore(10)
+
+async def _call_serper_endpoint(
+    client: httpx.AsyncClient,
+    endpoint: str,
+    payload: Dict[str, Any],
+    headers: Dict[str, str]
+) -> Dict[str, Any]:
+    url = f"https://google.serper.dev/{endpoint}"
+    async with SERPER_SEMAPHORE:
+        try:
+            resp = await client.post(url, headers=headers, json=payload, timeout=20.0)
+            if resp.status_code == 200:
+                return resp.json()
+            elif resp.status_code in (401, 403):
+                return {"_error": f"Serper API key unauthorized or policy blocked (HTTP {resp.status_code})"}
+            elif resp.status_code == 429:
+                return {"_error": "Serper rate limit reached (HTTP 429)"}
+            else:
+                return {"_error": f"Serper HTTP {resp.status_code}"}
+        except Exception as e:
+            return {"_error": f"Serper connection error: {str(e)}"}
 
 async def search_google_serper(
     prompt: str,
     country_code: str = "us",
     city: str = "",
-    country: str = ""
+    country: str = "",
+    target_name: Optional[str] = None,
+    target_website: Optional[str] = None
 ) -> Dict[str, Any]:
     """
-    Calls Serper Google Search API.
-    Returns parsed places, organic, answerBox, peopleAlsoAsk, and any error.
+    Calls Serper Google Search & Google Places API to deeply scan Top 50 results.
+    Concurrently checks Places (Local Pack) and Search (Page 1).
+    If target is not in Top 10, deep-scans pages 2-5 up to position 50.
     """
     gl = (country_code or "us").lower()[:2]
     location_str = f"{city}, {country}".strip(", ")
@@ -23,55 +51,95 @@ async def search_google_serper(
         logger.info("SERPER_API_KEY is not configured. Using simulated Google Search results for demo.")
         return generate_simulated_serper_results(prompt, city, country)
 
-    url = "https://google.serper.dev/search"
     headers = {
         "X-API-KEY": settings.SERPER_API_KEY,
         "Content-Type": "application/json"
     }
-    payload: Dict[str, Any] = {
+
+    base_payload: Dict[str, Any] = {
         "q": prompt,
         "gl": gl,
         "hl": "en",
-        "num": 50
     }
     if location_str:
-        payload["location"] = location_str
+        base_payload["location"] = location_str
 
     try:
         client = get_http_client()
-        resp = await client.post(url, headers=headers, json=payload)
-        if resp.status_code == 403 or resp.status_code == 401:
-            return {
-                "error": f"Serper API key invalid or unauthorized (HTTP {resp.status_code})",
-                "places": [],
-                "organic": [],
-                "answerBox": None,
-                "peopleAlsoAsk": []
-            }
-        if resp.status_code == 429:
-            return {
-                "error": "Serper rate limit or credit limit reached (HTTP 429)",
-                "places": [],
-                "organic": [],
-                "answerBox": None,
-                "peopleAlsoAsk": []
-            }
-        if resp.status_code != 200:
-            return {
-                "error": f"Serper API returned HTTP {resp.status_code}: {resp.text[:200]}",
-                "places": [],
-                "organic": [],
-                "answerBox": None,
-                "peopleAlsoAsk": []
-            }
 
-        data = resp.json()
+        # Step 1: Query Places (Local Pack) AND Search (Page 1) concurrently
+        places_task = _call_serper_endpoint(client, "places", base_payload, headers)
+        page1_payload = {**base_payload, "page": 1}
+        search_task = _call_serper_endpoint(client, "search", page1_payload, headers)
+
+        places_data, search_page1 = await asyncio.gather(places_task, search_task)
+
+        # Collect errors if any
+        error = None
+        if places_data.get("_error") and search_page1.get("_error"):
+            error = search_page1.get("_error")
+
+        # Extract places
+        places = places_data.get("places", [])
+        if not places and search_page1.get("places"):
+            places = search_page1.get("places", [])
+
+        # Extract organic results from page 1
+        page1_organic = search_page1.get("organic", [])
+        all_organic: List[Dict[str, Any]] = []
+        for idx, o in enumerate(page1_organic):
+            o["position"] = idx + 1
+            all_organic.append(o)
+
+        answer_box = search_page1.get("answerBox")
+        people_also_ask = search_page1.get("peopleAlsoAsk", [])
+
+        # Step 2: Check if target matched in places or page 1 organic
+        target_found = False
+        if target_name:
+            for p in places:
+                is_m, _, _ = match_business(
+                    p.get("title", ""),
+                    p.get("website") or p.get("cid"),
+                    target_name,
+                    target_website
+                )
+                if is_m:
+                    target_found = True
+                    break
+            if not target_found:
+                for o in all_organic:
+                    is_m, _, _ = match_business(
+                        o.get("title", ""),
+                        o.get("link", ""),
+                        target_name,
+                        target_website
+                    )
+                    if is_m:
+                        target_found = True
+                        break
+
+        # Step 3: If target not found in places or page 1 (or no target specified),
+        # deep-scan pages 2 to 5 concurrently to cover the entire Top 50!
+        if not target_found:
+            page_tasks = [
+                _call_serper_endpoint(client, "search", {**base_payload, "page": p}, headers)
+                for p in range(2, 6)
+            ]
+            pages_results = await asyncio.gather(*page_tasks)
+            for page_idx, page_data in enumerate(pages_results, start=2):
+                org = page_data.get("organic", [])
+                base_pos = (page_idx - 1) * 10
+                for item_idx, item in enumerate(org):
+                    item["position"] = base_pos + item_idx + 1
+                    all_organic.append(item)
+
         return {
-            "places": data.get("places", []),
-            "organic": data.get("organic", []),
-            "answerBox": data.get("answerBox"),
-            "peopleAlsoAsk": data.get("peopleAlsoAsk", []),
-            "error": None
+            "places": places,
+            "organic": all_organic,
+            "answerBox": answer_box,
+            "peopleAlsoAsk": people_also_ask,
+            "error": error
         }
     except Exception as e:
         logger.error(f"Serper API request exception: {e}")

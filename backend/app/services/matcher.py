@@ -7,8 +7,11 @@ STOP_WORDS = {
     "the", "a", "an", "and", "or", "in", "at", "by", "for", "with",
     "cafe", "coffee", "restaurant", "bistro", "bar", "kitchen", "diner",
     "clinic", "dental", "law", "firm", "hotel", "resort", "store", "shop",
-    "pvt", "ltd", "inc", "co", "llc", "corp", "corporation", "group", "services",
-    "center", "centre", "academy", "boutique", "club", "hub", "point"
+    "pvt", "ltd", "inc", "co", "llc", "llp", "corp", "corporation", "group", "services",
+    "service", "center", "centre", "academy", "boutique", "club", "hub", "point",
+    "team", "technologies", "technology", "tech", "infotech", "solutions",
+    "software", "systems", "system", "private", "limited", "enterprises",
+    "consultancy", "consulting", "agency", "studios", "studio", "labs", "lab"
 }
 
 def clean_text(text: str) -> str:
@@ -74,7 +77,18 @@ def match_business(
     if brand_target and brand_candidate and brand_target == brand_candidate:
         return True, 98.0, "exact_brand_match"
 
-    # 2. Substring containment
+    # 1b. Collapsed whitespace matching (e.g. "Qrious Tech" vs "Qrioustech")
+    target_no_space = clean_target.replace(" ", "")
+    cand_no_space = clean_candidate.replace(" ", "")
+    brand_target_no_space = brand_target.replace(" ", "") if brand_target else ""
+    brand_cand_no_space = brand_candidate.replace(" ", "") if brand_candidate else ""
+
+    if target_no_space and cand_no_space and target_no_space == cand_no_space:
+        return True, 100.0, "exact_compact_match"
+    if brand_target_no_space and brand_cand_no_space and brand_target_no_space == brand_cand_no_space:
+        return True, 98.0, "exact_compact_brand_match"
+
+    # 2. Substring containment (both with spaces and collapsed)
     if brand_target and len(brand_target) >= 4:
         # Check whole word containment in candidate
         pattern = r"\b" + re.escape(brand_target) + r"\b"
@@ -86,14 +100,21 @@ def match_business(
             if re.search(cand_pattern, clean_target):
                 return True, 92.0, "candidate_in_target_words"
 
-    # 3. Rapidfuzz similarity ratio (threshold >= 85)
-    # Token set ratio handles word reorderings and extra tokens
+    # Substring in collapsed space (handles joined brand names like "qrioustech" in "qriousteachteamllp")
+    if brand_target_no_space and len(brand_target_no_space) >= 4:
+        if brand_target_no_space in cand_no_space:
+            return True, 94.0, "target_in_candidate_compact"
+        if brand_cand_no_space and len(brand_cand_no_space) >= 4 and brand_cand_no_space in target_no_space:
+            return True, 92.0, "candidate_in_target_compact"
+
+    # 3. Rapidfuzz similarity ratio (threshold >= 82)
     token_ratio = fuzz.token_set_ratio(clean_target, clean_candidate)
     brand_token_ratio = fuzz.token_set_ratio(brand_target, brand_candidate) if brand_target and brand_candidate else 0.0
     partial_ratio = fuzz.partial_ratio(brand_target, brand_candidate) if brand_target and brand_candidate else 0.0
-    
-    max_fuzz = max(token_ratio, brand_token_ratio, partial_ratio)
-    if max_fuzz >= 85.0:
+    compact_ratio = fuzz.ratio(brand_target_no_space, brand_cand_no_space) if brand_target_no_space and brand_cand_no_space else 0.0
+
+    max_fuzz = max(token_ratio, brand_token_ratio, partial_ratio, compact_ratio)
+    if max_fuzz >= 82.0:
         return True, float(max_fuzz), f"fuzzy_ratio_{max_fuzz:.1f}"
 
     # 4. Website domain match
@@ -109,8 +130,7 @@ def match_business(
     # Also check if target brand matches candidate domain
     if brand_target and candidate_url:
         cand_domain = extract_domain(candidate_url)
-        brand_no_space = brand_target.replace(" ", "")
-        if cand_domain and len(brand_no_space) >= 4 and brand_no_space in cand_domain:
+        if cand_domain and len(brand_target_no_space) >= 4 and brand_target_no_space in cand_domain:
             return True, 88.0, "brand_in_domain_match"
 
     return False, float(max_fuzz), "no_match"
@@ -120,11 +140,13 @@ DIRECTORY_PATTERNS = [
     r"\b\d+\s+(best|top|great|must|popular|work|celebrated|leading|hidden|famous)\b",
     r"\b(the\s+)?\d+\s+best\b",
     r"\b(the\s+)?\d+\s+top\b",
-    r"\bbest\s+(cafes|restaurants|clinics|spots|places|coffee|shops)\s+in\b",
-    r"\b(cafes|restaurants|clinics|shops)\s+in\s+[a-z]+",
+    r"\bbest\s+(cafes|restaurants|clinics|spots|places|coffee|shops|companies|firms|agencies)\s+in\b",
+    r"\b(cafes|restaurants|clinics|shops|companies|firms)\s+in\s+[a-z]+",
     r"\b(zomato|tripadvisor|justdial|yelp|reddit|wanderlog|lbb|eater|foursquare|timeout|instagram|facebook)\b",
+    r"\b(clutch|goodfirms|upwork|fiverr|glassdoor|ambitionbox|linkedin|indeed|naukri|tracxn|crunchbase)\b",
     r"\b(options\s+from|options\s+starting|guide\s+to|curated\s+list|reviews,\s+ratings)\b",
     r"\b(order\s+food\s+online|order\s+online|view\s+menu)\b",
+    r"\b(top\s+software\s+companies|it\s+companies\s+in|popular\s+it\s+solution)\b",
 ]
 
 def is_directory_or_generic(title: str) -> bool:
@@ -147,12 +169,28 @@ def match_snippet_mention(
     
     clean_snip = clean_text(snippet)
     brand_target = strip_business_stopwords(target_name)
+    brand_target_no_space = brand_target.replace(" ", "") if brand_target else ""
+    snip_no_space = clean_snip.replace(" ", "")
     
     # 1. Whole word brand match
     if brand_target and len(brand_target) >= 3:
         pattern = r"\b" + re.escape(brand_target) + r"\b"
         if re.search(pattern, clean_snip):
             return True, 92.0, "brand_in_snippet"
+
+    # 1b. Collapsed whitespace brand match (e.g. "qrioustech" in snippet text)
+    if brand_target_no_space and len(brand_target_no_space) >= 4:
+        if brand_target_no_space in snip_no_space:
+            return True, 91.0, "compact_brand_in_snippet"
+
+    # 1c. Primary brand token match (e.g., first distinct token if target has multiple words)
+    tokens = brand_target.split() if brand_target else []
+    if len(tokens) >= 1:
+        primary_token = tokens[0]
+        if len(primary_token) >= 4:
+            token_pat = r"\b" + re.escape(primary_token) + r"\b"
+            if re.search(token_pat, clean_snip):
+                return True, 88.0, "primary_brand_token_in_snippet"
             
     # 2. Website domain match in snippet
     if target_website:

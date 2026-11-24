@@ -400,7 +400,7 @@ Here are the retrieved search snippets:
 {snippet_text}
 
 TASK:
-Using ONLY the search snippets above, extract and rank the specific local businesses, venues, or places that best answer the user's query.
+Using ONLY the search snippets above, extract and rank the specific local businesses, companies, or venues that best answer the user's query.
 Return a JSON object with this exact schema:
 {{
   "results": [
@@ -412,6 +412,7 @@ Return a JSON object with this exact schema:
   ]
 }}
 Return up to 10 businesses ranked in order of relevance from the snippets.
+CRITICAL: Extract ONLY actual business, company, firm, shop, or agency names. Do NOT include office buildings, commercial parks, complexes, road names, or neighborhoods (e.g. do not include Safal Profitaire, Dev Aurum, Venus Atlantis, Titanium Park).
 Do NOT invent businesses that do not exist in the snippets.
 """
     try:

@@ -4,6 +4,7 @@ from typing import Dict, Any, List
 from app.channels.base import ChannelAdapter
 from app.models import BusinessInput
 from app.services.tavily import search_tavily
+from app.services.serper import search_google_serper
 from app.services.gemini import synthesize_ai_search_results
 from app.services.matcher import match_business, match_snippet_mention, is_directory_or_generic
 from app.db import get_cache, set_cache
@@ -38,6 +39,37 @@ class AIProxyChannel(ChannelAdapter):
             )
             snippets = tavily_res.get("snippets", [])
             tavily_error = tavily_res.get("error")
+
+            # Augment with verified Google Places if cached for rich local discovery
+            google_cached = get_cache("google", prompt, location_str)
+            local_places = []
+            if google_cached and google_cached.get("places"):
+                local_places = google_cached.get("places", [])[:8]
+            elif settings.has_serper():
+                try:
+                    serper_data = await search_google_serper(
+                        prompt=prompt,
+                        country_code=business.country_code or "us",
+                        city=business.city,
+                        country=business.country,
+                        target_name=business.name,
+                        target_website=business.website
+                    )
+                    local_places = serper_data.get("places", [])[:8]
+                except Exception as ex:
+                    logger.debug(f"AI proxy local places fetch skipped: {ex}")
+
+            if local_places:
+                places_text = "; ".join([
+                    f"{p.get('title')} ({p.get('address', '')})"
+                    for p in local_places if p.get("title")
+                ])
+                if places_text:
+                    snippets.insert(0, {
+                        "title": f"Verified Local Google Map Entities in {location_str}",
+                        "url": "https://maps.google.com",
+                        "content": f"Top verified local establishments and companies: {places_text}"
+                    })
             
             # Step 2: Gemini Synthesis
             synth_results = await synthesize_ai_search_results(
