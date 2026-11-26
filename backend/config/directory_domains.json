@@ -1,0 +1,50 @@
+{
+  "directories": [
+    "justdial.com",
+    "sulekha.com",
+    "indiamart.com",
+    "yellowpages.com",
+    "clutch.co",
+    "goodfirms.co",
+    "themanifest.com",
+    "designrush.com",
+    "upwork.com",
+    "fiverr.com",
+    "bbb.org",
+    "angi.com",
+    "thumbtack.com",
+    "manta.com",
+    "crunchbase.com",
+    "tracxn.com"
+  ],
+  "social": [
+    "facebook.com",
+    "instagram.com",
+    "linkedin.com",
+    "twitter.com",
+    "x.com",
+    "youtube.com",
+    "pinterest.com",
+    "reddit.com",
+    "quora.com",
+    "tiktok.com"
+  ],
+  "reviews": [
+    "zomato.com",
+    "tripadvisor.com",
+    "tripadvisor.in",
+    "yelp.com",
+    "trustpilot.com",
+    "glassdoor.com",
+    "ambitionbox.com",
+    "mouthshut.com",
+    "magicpin.in"
+  ],
+  "maps": [
+    "google.com/maps",
+    "maps.google.com",
+    "bing.com/maps",
+    "maps.apple.com",
+    "openstreetmap.org"
+  ]
+}

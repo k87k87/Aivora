@@ -1,14 +1,44 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, Suspense } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Radar, Sparkles, History, Search, Info } from "lucide-react";
 import { getHealth } from "@/lib/api";
 import { HealthResponse } from "@/lib/types";
 
-export default function Header() {
+function HeaderNav() {
   const pathname = usePathname();
+
+  return (
+    <nav className="flex items-center gap-1 sm:gap-2">
+      <a
+        href="/"
+        className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm font-medium transition-all ${
+          pathname === "/"
+            ? "bg-white/10 text-white shadow-sm border border-white/10"
+            : "text-slate-400 hover:text-slate-200 hover:bg-white/5"
+        }`}
+      >
+        <Search className="w-4 h-4 text-cyan-400" />
+        <span>New Check</span>
+      </a>
+      <Link
+        href="/history"
+        className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm font-medium transition-all ${
+          pathname === "/history"
+            ? "bg-white/10 text-white shadow-sm border border-white/10"
+            : "text-slate-400 hover:text-slate-200 hover:bg-white/5"
+        }`}
+      >
+        <History className="w-4 h-4 text-indigo-400" />
+        <span>History</span>
+      </Link>
+    </nav>
+  );
+}
+
+export default function Header() {
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [showStatusDetails, setShowStatusDetails] = useState(false);
 
@@ -65,31 +95,29 @@ export default function Header() {
           </div>
         </a>
 
-        {/* Navigation */}
-        <nav className="flex items-center gap-1 sm:gap-2">
-          <a
-            href="/"
-            className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm font-medium transition-all ${
-              pathname === "/"
-                ? "bg-white/10 text-white shadow-sm border border-white/10"
-                : "text-slate-400 hover:text-slate-200 hover:bg-white/5"
-            }`}
-          >
-            <Search className="w-4 h-4 text-cyan-400" />
-            <span>New Check</span>
-          </a>
-          <Link
-            href="/history"
-            className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm font-medium transition-all ${
-              pathname === "/history"
-                ? "bg-white/10 text-white shadow-sm border border-white/10"
-                : "text-slate-400 hover:text-slate-200 hover:bg-white/5"
-            }`}
-          >
-            <History className="w-4 h-4 text-indigo-400" />
-            <span>History</span>
-          </Link>
-        </nav>
+        {/* Navigation wrapped in Suspense for dynamic pathname */}
+        <Suspense
+          fallback={
+            <nav className="flex items-center gap-1 sm:gap-2">
+              <a
+                href="/"
+                className="flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm font-medium text-slate-400 hover:text-slate-200"
+              >
+                <Search className="w-4 h-4 text-cyan-400" />
+                <span>New Check</span>
+              </a>
+              <Link
+                href="/history"
+                className="flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm font-medium text-slate-400 hover:text-slate-200"
+              >
+                <History className="w-4 h-4 text-indigo-400" />
+                <span>History</span>
+              </Link>
+            </nav>
+          }
+        >
+          <HeaderNav />
+        </Suspense>
 
         {/* API Status Pill */}
         <div className="relative">

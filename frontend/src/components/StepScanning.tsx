@@ -1,14 +1,17 @@
 "use client";
 
 import { motion } from "framer-motion";
-import { Radar, Loader2, CheckCircle2, XCircle, Search, Bot } from "lucide-react";
-import { CheckStatusResponse, BusinessInput, RunResultItem } from "@/lib/types";
+import { Radar, Loader2, CheckCircle2, XCircle, Search, Bot, MapPin, Globe } from "lucide-react";
+import { CheckStatusResponse, BusinessProfile, BusinessInput, RunResultItem } from "@/lib/types";
 
 interface StepScanningProps {
-  business: BusinessInput;
+  websiteUrl?: string;
+  profile?: BusinessProfile | null;
+  business?: BusinessInput;
   checkData: CheckStatusResponse | null;
   error: string | null;
   onRetry: () => void;
+  depth?: "quick" | "deep";
 }
 
 interface PromptScanGroup {
@@ -18,10 +21,13 @@ interface PromptScanGroup {
 }
 
 export default function StepScanning({
+  websiteUrl,
+  profile,
   business,
   checkData,
   error,
   onRetry,
+  depth = "deep",
 }: StepScanningProps) {
   const done = checkData?.progress?.done || 0;
   const total = checkData?.progress?.total || 1;
@@ -30,6 +36,14 @@ export default function StepScanning({
   const selectedChannels = checkData?.channels || ["google", "ai_proxy"];
   const numChannels = Math.max(1, selectedChannels.length);
   const totalPrompts = Math.max(1, Math.round(total / numChannels));
+
+  const currentPage = checkData?.progress?.current_page || 1;
+  const maxPages = depth === "quick" ? 1 : 5;
+  const currentPrompt = checkData?.progress?.current_prompt;
+
+  const bizName = profile?.business_name || business?.name || "Business";
+  const bizCity = profile?.location?.city || business?.city || "";
+  const bizCountry = profile?.location?.country || business?.country || "";
 
   // Group results by prompt so each prompt is displayed as 1 unified card
   const groupedPrompts = results.reduce<PromptScanGroup[]>((acc, item) => {
@@ -51,6 +65,68 @@ export default function StepScanning({
 
   const promptsScannedCount = groupedPrompts.length;
 
+  const renderBadge = (res?: RunResultItem) => {
+    if (!res) {
+      return (
+        <span className="inline-flex items-center gap-1 text-[11px] text-slate-500">
+          <Loader2 className="w-3 h-3 animate-spin text-slate-400" />
+          Checking...
+        </span>
+      );
+    }
+
+    if (!res.found) {
+      return (
+        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-semibold bg-rose-500/15 text-rose-300 border border-rose-500/25">
+          <XCircle className="w-3 h-3 text-rose-400" />
+          {depth === "quick" ? "Not in Top 10" : "Not in Top 50"}
+        </span>
+      );
+    }
+
+    if (res.match_type === "third_party") {
+      return (
+        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-semibold bg-amber-500/20 text-amber-300 border border-amber-500/30">
+          Directory Mention
+        </span>
+      );
+    }
+
+    const rank = res.rank;
+    if (!rank) {
+      return (
+        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-semibold bg-emerald-500/20 text-emerald-300">
+          Found
+        </span>
+      );
+    }
+
+    if (rank <= 3) {
+      return (
+        <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[11px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30">
+          <CheckCircle2 className="w-3 h-3 text-amber-400" />
+          #{rank} Top 3
+        </span>
+      );
+    }
+
+    if (rank <= 10) {
+      return (
+        <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[11px] font-semibold bg-blue-500/20 text-blue-300 border border-blue-500/30">
+          <CheckCircle2 className="w-3 h-3 text-blue-400" />
+          #{rank} Top 10
+        </span>
+      );
+    }
+
+    return (
+      <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[11px] font-semibold bg-slate-700/60 text-slate-300 border border-slate-600/40">
+        <CheckCircle2 className="w-3 h-3 text-slate-400" />
+        #{rank} Top 11-50
+      </span>
+    );
+  };
+
   return (
     <motion.div
       initial={{ opacity: 0, y: 15 }}
@@ -63,14 +139,23 @@ export default function StepScanning({
       <div className="text-center">
         <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-500/10 border border-indigo-500/20 text-indigo-300 text-xs font-semibold mb-3">
           <Radar className="w-3.5 h-3.5 text-cyan-400 animate-spin" />
-          Step 3 &bull; Real-time Visibility Scan
+          Step 4 &bull; Real-time Visibility Scan
         </div>
         <h1 className="font-heading text-3xl sm:text-4xl font-bold tracking-tight text-white">
           Benchmarking Search Engine Visibility
         </h1>
         <p className="text-slate-400 mt-2 text-sm sm:text-base max-w-xl mx-auto">
-          Scanning Google &amp; AI Search rankings for <strong className="text-slate-200">{business.name}</strong> in{" "}
-          <strong className="text-slate-200">{business.city}, {business.country}</strong>.
+          Scanning Google &amp; AI Search rankings for <strong className="text-slate-200">{bizName}</strong>
+          {bizCity && (
+            <>
+              {" "}in <strong className="text-slate-200">{bizCity}{bizCountry ? `, ${bizCountry}` : ""}</strong>
+            </>
+          )}
+          {websiteUrl && (
+            <span className="block text-xs text-cyan-400/80 font-mono mt-1 truncate">
+              {websiteUrl}
+            </span>
+          )}
         </p>
       </div>
 
@@ -98,13 +183,44 @@ export default function StepScanning({
             </span>
           </div>
 
-          {/* Primary Prompt Counter + Channel Query Explanation */}
+          {/* Live Page & Prompt Tracking */}
+          {currentPrompt && (
+            <div className="max-w-md mx-auto px-4 py-1.5 rounded-lg bg-slate-900/80 border border-white/10 text-xs text-slate-300">
+              <span className="text-slate-500 mr-1.5">Checking:</span>
+              <span className="text-cyan-300 font-medium">"{currentPrompt}"</span>
+            </div>
+          )}
+
+          {/* Segmented page indicators */}
+          <div className="flex items-center justify-center gap-1.5 py-1">
+            <span className="text-xs text-slate-400 mr-1">Checking:</span>
+            {Array.from({ length: maxPages }, (_, i) => i + 1).map((pg) => {
+              const isPast = pg < currentPage;
+              const isCurrent = pg === currentPage && done < total;
+              return (
+                <span
+                  key={pg}
+                  className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold transition-colors ${
+                    isCurrent
+                      ? "bg-cyan-500 text-slate-950 ring-2 ring-cyan-400/50"
+                      : isPast
+                      ? "bg-slate-800 text-emerald-400 border border-emerald-500/30"
+                      : "bg-slate-900 text-slate-500 border border-white/5"
+                  }`}
+                >
+                  Page {pg}
+                </span>
+              );
+            })}
+          </div>
+
+          {/* Primary Prompt Counter */}
           <div className="flex flex-col sm:flex-row items-center justify-center gap-2 text-xs">
             <span className="font-semibold text-cyan-300 px-3 py-1 rounded-full bg-cyan-500/10 border border-cyan-500/20">
               {promptsScannedCount} of {totalPrompts} Prompts Scanned ({percent}%)
             </span>
             <span className="text-slate-400 text-[11px]">
-              &bull; {done} of {total} channel queries completed (each prompt is tested on Google + AI Search)
+              &bull; {done} of {total} channel queries completed
             </span>
           </div>
         </div>
@@ -116,6 +232,33 @@ export default function StepScanning({
             style={{ width: `${percent}%` }}
             transition={{ duration: 0.3 }}
           />
+        </div>
+
+        {/* Concurrent Website & Technical Audit Indicator */}
+        <div className="mt-5 w-full max-w-md p-3 rounded-xl bg-slate-900/60 border border-cyan-500/20 flex items-center justify-between gap-3 text-left">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-2 h-2 rounded-full bg-cyan-400 animate-ping flex-shrink-0" />
+            <div className="min-w-0">
+              <div className="text-xs font-semibold text-cyan-300 flex items-center gap-1.5">
+                <span>Concurrent Website Audit Running</span>
+                <span className="text-[10px] px-1.5 py-0.2 rounded bg-cyan-500/20 text-cyan-200 border border-cyan-500/30 font-mono">
+                  5 Categories &bull; 52 Rules
+                </span>
+              </div>
+              <p className="text-[11px] text-slate-400 truncate">
+                {checkData?.audit?.progress?.current_url
+                  ? `Crawling: ${checkData.audit.progress.current_url.replace(/^https?:\/\//, "")}`
+                  : checkData?.audit?.stage
+                  ? `Stage: ${checkData.audit.stage.replace(/_/g, " ")}`
+                  : "Scanning crawl pages, schema markup, on-page SEO & AI readiness"}
+              </p>
+            </div>
+          </div>
+          <div className="text-right flex-shrink-0">
+            <span className="text-[11px] font-mono text-cyan-400 font-bold">
+              {checkData?.audit?.status === "done" ? "Ready" : "In Parallel"}
+            </span>
+          </div>
         </div>
 
         {/* Error notification if any */}
@@ -186,40 +329,14 @@ export default function StepScanning({
                     </span>
                   </div>
 
-                  {/* Right: Both Channel Badges side-by-side */}
+                  {/* Right: Channel Badges side-by-side */}
                   <div className="flex items-center gap-2 flex-wrap flex-shrink-0">
                     {/* Google Channel Status */}
                     {selectedChannels.includes("google") && (
                       <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-800/80 border border-white/5">
                         <Search className="w-3.5 h-3.5 text-emerald-400 flex-shrink-0" />
                         <span className="text-[11px] text-slate-400 mr-1">Google:</span>
-                        {googleRes ? (
-                          googleRes.found ? (
-                            googleRes.rank && googleRes.rank <= 10 ? (
-                              <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-emerald-300">
-                                <CheckCircle2 className="w-3 h-3 text-emerald-400" />
-                                #{googleRes.rank}
-                                <span className="text-[9px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-bold border border-emerald-500/30">Top 10</span>
-                              </span>
-                            ) : (
-                              <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-cyan-300">
-                                <CheckCircle2 className="w-3 h-3 text-cyan-400" />
-                                #{googleRes.rank}
-                                <span className="text-[9px] px-1.5 py-0.5 rounded bg-cyan-500/20 text-cyan-300 font-bold border border-cyan-500/30">Top 50</span>
-                              </span>
-                            )
-                          ) : (
-                            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-rose-400">
-                              <XCircle className="w-3 h-3 text-rose-400" />
-                              Not in Top 50
-                            </span>
-                          )
-                        ) : (
-                          <span className="inline-flex items-center gap-1 text-[11px] text-slate-500">
-                            <Loader2 className="w-3 h-3 animate-spin text-slate-400" />
-                            Checking...
-                          </span>
-                        )}
+                        {renderBadge(googleRes)}
                       </div>
                     )}
 
@@ -228,33 +345,7 @@ export default function StepScanning({
                       <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-800/80 border border-white/5">
                         <Bot className="w-3.5 h-3.5 text-cyan-400 flex-shrink-0" />
                         <span className="text-[11px] text-slate-400 mr-1">AI Search:</span>
-                        {aiRes ? (
-                          aiRes.found ? (
-                            aiRes.rank && aiRes.rank <= 10 ? (
-                              <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-cyan-300">
-                                <CheckCircle2 className="w-3 h-3 text-cyan-400" />
-                                #{aiRes.rank}
-                                <span className="text-[9px] px-1.5 py-0.5 rounded bg-cyan-500/20 text-cyan-300 font-bold border border-cyan-500/30">Top 10</span>
-                              </span>
-                            ) : (
-                              <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-purple-300">
-                                <CheckCircle2 className="w-3 h-3 text-purple-400" />
-                                #{aiRes.rank}
-                                <span className="text-[9px] px-1.5 py-0.5 rounded bg-purple-500/20 text-purple-300 font-bold border border-purple-500/30">Top 50</span>
-                              </span>
-                            )
-                          ) : (
-                            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-rose-400">
-                              <XCircle className="w-3 h-3 text-rose-400" />
-                              Not in Top 50
-                            </span>
-                          )
-                        ) : (
-                          <span className="inline-flex items-center gap-1 text-[11px] text-slate-500">
-                            <Loader2 className="w-3 h-3 animate-spin text-slate-400" />
-                            Checking...
-                          </span>
-                        )}
+                        {renderBadge(aiRes)}
                       </div>
                     )}
                   </div>

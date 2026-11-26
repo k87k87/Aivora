@@ -228,7 +228,7 @@ export default function StepBusiness({
               <MapPin className="w-4 h-4 text-slate-400 absolute left-3.5 top-3.5 pointer-events-none" />
               <input
                 type="text"
-                placeholder="e.g. Ahmedabad or San Francisco"
+                placeholder="e.g. New York or London"
                 value={form.city}
                 onChange={(e) => setForm({ ...form, city: e.target.value })}
                 className={`w-full pl-10 pr-4 py-2.5 bg-slate-900/80 border rounded-xl text-sm text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-all ${errors.city ? "border-rose-500" : "border-white/10"
@@ -247,7 +247,7 @@ export default function StepBusiness({
             </label>
             <input
               type="text"
-              placeholder="e.g. Prahladnagar, SoMa, Shoreditch"
+              placeholder="e.g. Downtown, Midtown, West End"
               value={form.area || ""}
               onChange={(e) => setForm({ ...form, area: e.target.value })}
               className="w-full px-4 py-2.5 bg-slate-900/80 border border-white/10 rounded-xl text-sm text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-all"

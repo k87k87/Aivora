@@ -1,10 +1,9 @@
 import json
 import logging
-from typing import Dict, Any, List
+from typing import Dict, Any, List, Optional
 from app.channels.base import ChannelAdapter
-from app.models import BusinessInput
-from app.services.serper import search_google_serper
-from app.services.matcher import match_business, match_snippet_mention, is_directory_or_generic
+from app.services.serper import fetch_serper_page
+from app.services.matcher import match_result, is_directory_or_generic, extract_clean_domain, normalize_search_query
 from app.db import get_cache, set_cache
 from app.config import settings
 
@@ -17,138 +16,194 @@ class GoogleSerperChannel(ChannelAdapter):
     async def run(
         self, 
         prompt: str, 
-        business: BusinessInput,
-        bypass_cache: bool = False
+        business: Any,
+        bypass_cache: bool = False,
+        depth: str = "deep",
+        target_website: Optional[str] = None
     ) -> Dict[str, Any]:
-        location_str = f"{business.city}, {business.country}"
-        country_code = business.country_code or "us"
-        
-        # 1. Check cache (skipped if bypass_cache is requested)
-        cached_data = None if bypass_cache else get_cache(self.channel_id, prompt, location_str)
-        if cached_data is not None:
-            serper_res = cached_data
+        """
+        Deep Google Search channel with sequential pagination (1..5), 
+        places local pack extraction, domain matching, and bucket classification.
+        """
+        prompt = normalize_search_query(prompt)
+
+        # Resolve target business attributes (supports both BusinessProfile and BusinessInput)
+        name = getattr(business, "business_name", None) or getattr(business, "name", "Business")
+        loc = getattr(business, "location", None)
+        if loc:
+            city = loc.city or ""
+            country = loc.country or "India"
+            area = loc.area or ""
         else:
-            serper_res = await search_google_serper(
-                prompt=prompt,
-                country_code=country_code,
-                city=business.city,
-                country=business.country,
-                target_name=business.name,
-                target_website=business.website
-            )
-            # Cache if successful
-            if not serper_res.get("error"):
-                set_cache(self.channel_id, prompt, location_str, serper_res, settings.CACHE_TTL_HOURS)
+            city = getattr(business, "city", "") or ""
+            country = getattr(business, "country", "India") or "India"
+            area = getattr(business, "area", "") or ""
 
-        error = serper_res.get("error")
-        places = serper_res.get("places", [])
-        organic = serper_res.get("organic", [])
+        website = target_website or getattr(business, "website", "") or ""
+        signature_products = getattr(business, "signature_products", []) or []
+        location_str = f"{city}, {country}".strip(", ")
+        country_code = getattr(business, "country_code", "in") or "in"
 
-        # Process candidates in order: places (local pack) first, then organic
-        # Track competitors appearing
+        max_pages = 1 if depth == "quick" else 5
         competitors_detail: List[Dict[str, Any]] = []
         competitor_names: List[str] = []
 
         found = False
         matched_rank = None
         matched_type = None
-        matched_source_url = None
-        matched_name = None
-        highest_score = 0.0
+        matched_match_type = None
+        matched_url_result = None
+        page_found = None
+        local_pack_rank = None
+        pages_scanned = 0
+        error = None
+        cumulative_organic = 0
 
-        # Check Places (Local Pack)
-        for p in places:
-            title = p.get("title", "")
-            pos = p.get("position", len(competitors_detail) + 1)
-            p_url = p.get("website") or p.get("cid") or ""
-
-            is_match, score, reason = match_business(
-                candidate_name=title,
-                candidate_url=p_url,
-                target_name=business.name,
-                target_website=business.website
-            )
-
-            if is_match and not found:
-                found = True
-                matched_rank = pos
-                matched_type = "local_pack"
-                matched_source_url = p_url
-                matched_name = title
-                highest_score = score
+        for page in range(1, max_pages + 1):
+            pages_scanned = page
+            
+            # Check cache per page
+            cached_data = None if bypass_cache else get_cache(self.channel_id, prompt, location_str, page=page)
+            if cached_data is not None:
+                serper_res = cached_data
             else:
-                if not is_directory_or_generic(title):
-                    competitors_detail.append({
-                        "name": title,
-                        "rank": pos,
-                        "rank_type": "local_pack",
-                        "source_url": p_url
-                    })
-                    if title not in competitor_names:
-                        competitor_names.append(title)
-
-        # Check Organic
-        for o in organic:
-            title = o.get("title", "")
-            snippet = o.get("snippet", "")
-            pos = o.get("position", len(competitors_detail) + 1)
-            link = o.get("link", "")
-
-            # 1. Check title & URL match
-            is_match, score, reason = match_business(
-                candidate_name=title,
-                candidate_url=link,
-                target_name=business.name,
-                target_website=business.website
-            )
-
-            # 2. Check snippet mention if title didn't match directly
-            if not is_match and snippet:
-                snip_match, snip_score, snip_reason = match_snippet_mention(
-                    snippet=snippet,
-                    target_name=business.name,
-                    target_website=business.website
+                serper_res = await fetch_serper_page(
+                    prompt=prompt,
+                    country_code=country_code,
+                    city=city,
+                    country=country,
+                    page=page
                 )
-                if snip_match:
-                    is_match = True
-                    score = snip_score
-                    reason = snip_reason
+                if not serper_res.get("error"):
+                    set_cache(self.channel_id, prompt, location_str, serper_res, ttl_hours=24, page=page)
 
-            if is_match and (not found or (matched_rank is not None and pos < matched_rank)):
-                found = True
-                matched_rank = pos
-                matched_type = "organic"
-                matched_source_url = link
-                if reason == "brand_in_snippet" and is_directory_or_generic(title):
-                    clean_guide = title.split("-")[0].split("|")[0].strip()
-                    matched_name = f"{business.name} (Featured in {clean_guide})"
+            # Check fatal quota / auth error
+            if serper_res.get("error"):
+                error = serper_res["error"]
+                status_code = serper_res.get("status_code", 500)
+                if status_code in (401, 403, 429):
+                    logger.warning(f"Serper halted on prompt '{prompt}' due to HTTP {status_code}: {error}")
+                    break
+
+            places = serper_res.get("places", [])
+            organic = serper_res.get("organic", [])
+
+            # Process Local Pack Places on page 1
+            if page == 1 and places:
+                for idx, p in enumerate(places):
+                    title = p.get("title", "")
+                    pos = p.get("position", idx + 1)
+                    p_url = p.get("website") or p.get("cid") or ""
+
+                    is_m, score, m_type, m_url = match_result(
+                        candidate_name=title,
+                        candidate_url=p_url,
+                        target_name=name,
+                        target_website=website,
+                        target_city=city,
+                        target_area=area,
+                        signature_products=signature_products
+                    )
+                    if is_m and local_pack_rank is None:
+                        local_pack_rank = pos
+                    else:
+                        if not is_directory_or_generic(title):
+                            competitors_detail.append({
+                                "name": title,
+                                "rank": pos,
+                                "rank_type": "local_pack",
+                                "source_url": p_url
+                            })
+                            if title not in competitor_names:
+                                competitor_names.append(title)
+
+            # Process Organic Search Results
+            for idx, o in enumerate(organic):
+                cumulative_organic += 1
+                title = o.get("title", "")
+                link = o.get("link", "")
+                pos = o.get("position", idx + 1)
+                abs_rank = (page - 1) * 10 + pos
+
+                snippet = o.get("snippet", "")
+
+                is_m, score, m_type, m_url = match_result(
+                    candidate_name=title,
+                    candidate_url=link,
+                    target_name=name,
+                    target_website=website,
+                    target_city=city,
+                    target_area=area,
+                    candidate_snippet=snippet,
+                    signature_products=signature_products
+                )
+
+                if m_type == "third_party":
+                    # Information only, does not count as own website rank
+                    continue
+
+                if is_m:
+                    found = True
+                    matched_rank = abs_rank
+                    matched_type = "organic"
+                    matched_match_type = m_type
+                    matched_url_result = m_url or link
+                    page_found = page
+                    break  # Stop checking remaining organic on this page
                 else:
-                    matched_name = title
-                highest_score = score
+                    if not is_directory_or_generic(title):
+                        clean_title = title.split("-")[0].split("|")[0].strip()
+                        competitors_detail.append({
+                            "name": clean_title,
+                            "rank": abs_rank,
+                            "rank_type": "organic",
+                            "source_url": link
+                        })
+                        if clean_title not in competitor_names:
+                            competitor_names.append(clean_title)
+
+            # Stop paging early if found on this page!
+            if found:
+                break
+            if not organic:
+                break
+
+        # If not found in organic but found in Google Local Pack
+        if not found and local_pack_rank is not None:
+            found = True
+            matched_rank = local_pack_rank
+            matched_type = "local_pack"
+            matched_match_type = "name"
+            page_found = 1
+
+        # Classify Result Bucket
+        if found and matched_rank is not None:
+            if matched_rank <= 3:
+                bucket = "top_3"
+            elif matched_rank <= 10:
+                bucket = "top_10"
             else:
-                # Filter out roundups, listicles, and directory titles so they don't appear as rival competitors!
-                if not is_directory_or_generic(title):
-                    clean_title = title.split("-")[0].split("|")[0].strip()
-                    competitors_detail.append({
-                        "name": clean_title,
-                        "rank": pos,
-                        "rank_type": "organic",
-                        "source_url": link
-                    })
-                    if clean_title not in competitor_names:
-                        competitor_names.append(clean_title)
+                bucket = "top_11_50"
+        else:
+            bucket = "not_in_top_10" if depth == "quick" else "not_in_top_50"
 
         return {
             "channel": self.channel_id,
             "prompt": prompt,
             "found": found,
             "rank": matched_rank,
+            "bucket": bucket,
             "rank_type": matched_type or "not_found",
-            "source_url": matched_source_url,
-            "matched_name": matched_name,
-            "match_score": highest_score if found else None,
-            "competitors": competitor_names[:3],  # top 3 competitors shown instead
+            "match_type": matched_match_type,
+            "matched_url": matched_url_result,
+            "page_found": page_found,
+            "pages_scanned": pages_scanned,
+            "local_pack_rank": local_pack_rank,
+            "cited": False,
+            "mentioned": False,
+            "matched_name": name if found else None,
+            "match_score": 100.0 if matched_match_type == "domain" else 90.0 if found else None,
+            "competitors": competitor_names[:3],
             "competitors_detail": competitors_detail[:25],
-            "raw_text": json.dumps({"places": len(places), "organic": len(organic)}),
             "error": error
         }

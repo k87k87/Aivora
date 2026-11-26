@@ -6,6 +6,7 @@ interface ScoreRingProps {
   score: number; // 0 to 100
   size?: number; // diameter in px
   strokeWidth?: number;
+  strokeColor?: string;
   label?: string;
   sublabel?: string;
 }
@@ -14,6 +15,7 @@ export default function ScoreRing({
   score,
   size = 140,
   strokeWidth = 10,
+  strokeColor: customStrokeColor,
   label,
   sublabel,
 }: ScoreRingProps) {
@@ -21,15 +23,17 @@ export default function ScoreRing({
   const circumference = 2 * Math.PI * radius;
   const offset = circumference - (Math.min(100, Math.max(0, score)) / 100) * circumference;
 
-  // Determine color scheme based on score
-  let strokeColor = "#34D399"; // emerald
+  // Determine color scheme based on score or custom
+  let strokeColor = customStrokeColor || "#34D399"; // emerald
   let glowColor = "rgba(52, 211, 153, 0.35)";
-  if (score < 40) {
-    strokeColor = "#F43F5E"; // rose
-    glowColor = "rgba(244, 63, 94, 0.35)";
-  } else if (score < 70) {
-    strokeColor = "#F59E0B"; // amber
-    glowColor = "rgba(245, 158, 11, 0.35)";
+  if (!customStrokeColor) {
+    if (score < 40) {
+      strokeColor = "#F43F5E"; // rose
+      glowColor = "rgba(244, 63, 94, 0.35)";
+    } else if (score < 70) {
+      strokeColor = "#F59E0B"; // amber
+      glowColor = "rgba(245, 158, 11, 0.35)";
+    }
   }
 
   // Dynamic font sizing based on ring diameter and score character length

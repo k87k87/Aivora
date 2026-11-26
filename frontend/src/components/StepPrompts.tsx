@@ -10,74 +10,77 @@ import {
   Edit2,
   Check,
   X,
-  ShieldCheck,
   Search,
   Bot,
   Lock,
   ArrowRight,
   ArrowLeft,
-  Sliders,
   Filter,
-  CheckCircle,
+  Coins,
+  Layers,
+  Zap,
   Copy,
-  MapPin,
-  Compass,
+  Info
 } from "lucide-react";
 import { toast } from "sonner";
-import { PromptItem, PromptCategory, BusinessInput } from "@/lib/types";
+import { PromptItem, PromptCategory, BusinessProfile } from "@/lib/types";
 
 interface StepPromptsProps {
-  business: BusinessInput;
+  profile: BusinessProfile;
   prompts: PromptItem[];
   setPrompts: React.Dispatch<React.SetStateAction<PromptItem[]>>;
   selectedChannels: string[];
   setSelectedChannels: React.Dispatch<React.SetStateAction<string[]>>;
+  depth: "quick" | "deep";
+  setDepth: (d: "quick" | "deep") => void;
   onBack: () => void;
   onStartScan: () => void;
-  onRegenerate: () => void;
+  onRegenerate: (countOverride?: number) => void;
   isRegenerating: boolean;
+  promptCount?: number;
+  setPromptCount?: (c: number) => void;
 }
 
 const CATEGORY_META: Record<
   PromptCategory,
-  { label: string; color: string; badgeClass: string; borderClass: string }
+  { label: string; badgeClass: string }
 > = {
   generic: {
-    label: "Generic Industry",
-    color: "#38BDF8", // sky
+    label: "Generic Discovery",
     badgeClass: "bg-sky-500/10 text-sky-300 border-sky-500/20",
-    borderClass: "border-sky-500/30",
   },
   location: {
     label: "Location & Area",
-    color: "#34D399", // emerald
     badgeClass: "bg-emerald-500/10 text-emerald-300 border-emerald-500/20",
-    borderClass: "border-emerald-500/30",
   },
-  product: {
-    label: "Product / Specialty",
-    color: "#C084FC", // purple
+  product_service: {
+    label: "Product & Service",
     badgeClass: "bg-purple-500/10 text-purple-300 border-purple-500/20",
-    borderClass: "border-purple-500/30",
   },
-  intent: {
-    label: "High Intent & Purpose",
-    color: "#FBBF24", // amber
+  intent_problem: {
+    label: "Intent & Problem",
     badgeClass: "bg-amber-500/10 text-amber-300 border-amber-500/20",
-    borderClass: "border-amber-500/30",
+  },
+  comparison_quality: {
+    label: "Comparison & Quality",
+    badgeClass: "bg-indigo-500/10 text-indigo-300 border-indigo-500/20",
   },
 };
 
 export default function StepPrompts({
-  business,
+  profile,
   prompts,
   setPrompts,
   selectedChannels,
   setSelectedChannels,
+  depth,
+  setDepth,
   onBack,
   onStartScan,
   onRegenerate,
   isRegenerating,
+  promptCount = 35,
+  setPromptCount,
 }: StepPromptsProps) {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editText, setEditText] = useState("");
@@ -98,19 +101,21 @@ export default function StepPrompts({
       prev.map((item) => (item.id === id ? { ...item, text: editText.trim() } : item))
     );
     setEditingId(null);
-  };
-
-  const cancelEdit = () => {
-    setEditingId(null);
+    toast.success("Query updated");
   };
 
   const deletePrompt = (id: string) => {
-    setPrompts((prev) => prev.filter((p) => p.id !== id));
+    if (prompts.length <= 1) {
+      toast.error("At least one prompt is required.");
+      return;
+    }
+    setPrompts((prev) => prev.filter((item) => item.id !== id));
+    toast.success("Prompt removed");
   };
 
-  const handleAddPrompt = () => {
+  const addCustomPrompt = () => {
     if (!newPromptText.trim()) return;
-    const newId = `custom_${Date.now()}`;
+    const newId = `p_custom_${Date.now()}`;
     setPrompts((prev) => [
       ...prev,
       {
@@ -121,515 +126,383 @@ export default function StepPrompts({
     ]);
     setNewPromptText("");
     setIsAddingPrompt(false);
+    toast.success("Custom prompt added");
   };
 
-  const handleCopyPrompt = (text: string) => {
-    navigator.clipboard.writeText(text);
-    toast.success("Prompt copied to clipboard!");
-  };
-
-  const toggleChannel = (channelId: string) => {
-    if (selectedChannels.includes(channelId)) {
-      if (selectedChannels.length > 1) {
-        setSelectedChannels(selectedChannels.filter((c) => c !== channelId));
+  const toggleChannel = (ch: string) => {
+    if (ch === "chatgpt" || ch === "claude") {
+      toast.info(`${ch === "chatgpt" ? "ChatGPT" : "Claude"} is coming soon.`);
+      return;
+    }
+    if (selectedChannels.includes(ch)) {
+      if (selectedChannels.length === 1) {
+        toast.error("Select at least one channel.");
+        return;
       }
+      setSelectedChannels(selectedChannels.filter((c) => c !== ch));
     } else {
-      setSelectedChannels([...selectedChannels, channelId]);
+      setSelectedChannels([...selectedChannels, ch]);
     }
   };
 
-  // Group prompts by category
-  const categories: PromptCategory[] = ["generic", "location", "product", "intent"];
-
-  // Category counts
-  const genericCount = prompts.filter((p) => p.category === "generic").length;
-  const locationCount = prompts.filter((p) => p.category === "location").length;
-  const productCount = prompts.filter((p) => p.category === "product").length;
-  const intentCount = prompts.filter((p) => p.category === "intent").length;
-
-  // Filtered prompts
+  // Filter prompts
   const filteredPrompts = prompts.filter((p) => {
-    if (categoryFilter !== "all" && p.category !== categoryFilter) {
-      return false;
-    }
-    if (searchQuery.trim()) {
-      return p.text.toLowerCase().includes(searchQuery.toLowerCase().trim());
-    }
-    return true;
+    const matchesCat = categoryFilter === "all" || p.category === categoryFilter;
+    const matchesQuery = p.text.toLowerCase().includes(searchQuery.toLowerCase());
+    return matchesCat && matchesQuery;
   });
+
+  const estimatedCredits = depth === "quick" ? prompts.length : prompts.length * 5;
 
   return (
     <motion.div
       initial={{ opacity: 0, y: 15 }}
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, y: -15 }}
-      transition={{ duration: 0.35 }}
-      className="max-w-4xl mx-auto space-y-8"
+      className="max-w-4xl mx-auto space-y-6"
     >
-      {/* Step Header */}
-      <div className="text-center">
-        <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-cyan-500/10 border border-cyan-500/20 text-cyan-300 text-xs font-semibold mb-3">
-          <Sparkles className="w-3.5 h-3.5 text-cyan-400" />
-          Step 2 &bull; Customer Search Prompts Collection
+      {/* Header */}
+      <div className="text-center space-y-2">
+        <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-500/10 border border-indigo-500/20 text-indigo-400 text-xs font-semibold">
+          <Sparkles className="w-3.5 h-3.5" />
+          Step 3 • Customer Search Prompts Collection
         </div>
-        <h1 className="font-heading text-3xl sm:text-4xl font-bold tracking-tight text-white">
-          Review Customer Prompts ({prompts.length} Prompts Collected)
+        <h1 className="text-2xl md:text-3xl font-extrabold text-white tracking-tight">
+          Review Customer Prompts ({prompts.length} Prompts)
         </h1>
-        <p className="text-slate-400 mt-2 text-sm sm:text-base max-w-2xl mx-auto">
-          We generated a comprehensive set of real customer search queries across{" "}
-          <strong className="text-slate-200">Google Search, ChatGPT, and Claude</strong> styles tailored for{" "}
-          <strong className="text-slate-200">{business.city}, {business.country}</strong>.
+        <p className="text-slate-400 text-xs md:text-sm max-w-xl mx-auto">
+          Generated based on <strong className="text-white">{profile.business_name}</strong> in{" "}
+          <strong className="text-white">{profile.location.city || profile.location.country}</strong>. All brand names strictly omitted for authentic discovery.
         </p>
+      </div>
 
-        {/* Omnichannel & Safety Badges */}
-        <div className="mt-4 flex flex-wrap items-center justify-center gap-2.5">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-500/10 border border-indigo-500/20 text-indigo-300 text-xs">
-            <Bot className="w-3.5 h-3.5 text-cyan-400" />
-            <span>Google Local + ChatGPT Conversational + Claude Analytical Queries</span>
+      {/* Settings Grid: Depth & Channels */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        {/* Depth Toggle Card */}
+        <div className="glass-panel p-4 md:p-5 rounded-2xl border border-white/10 space-y-3">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <Layers className="w-4 h-4 text-cyan-400" />
+              <h3 className="text-xs font-bold text-white uppercase tracking-wider">Scan Depth</h3>
+            </div>
+            <span className="text-[11px] px-2 py-0.5 rounded bg-cyan-500/10 text-cyan-300 font-semibold border border-cyan-500/20">
+              {depth === "deep" ? "Deep Top 50" : "Quick Top 10"}
+            </span>
           </div>
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-300 text-xs">
-            <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
-            <span>Business name strictly omitted</span>
+
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => setDepth("quick")}
+              className={`p-3 rounded-xl border text-left transition-all ${
+                depth === "quick"
+                  ? "bg-cyan-500/20 border-cyan-500/50 text-white shadow-lg shadow-cyan-500/10"
+                  : "bg-slate-900/60 border-white/5 text-slate-400 hover:text-white hover:bg-slate-900"
+              }`}
+            >
+              <div className="flex items-center justify-between mb-1">
+                <span className="text-xs font-bold">Quick Scan</span>
+                <Zap className="w-3 h-3 text-cyan-400" />
+              </div>
+              <p className="text-[11px] text-slate-400">Scans Page 1 (Top 10). Fast check consuming 1 credit/prompt.</p>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setDepth("deep")}
+              className={`p-3 rounded-xl border text-left transition-all ${
+                depth === "deep"
+                  ? "bg-indigo-500/20 border-indigo-500/50 text-white shadow-lg shadow-indigo-500/10"
+                  : "bg-slate-900/60 border-white/5 text-slate-400 hover:text-white hover:bg-slate-900"
+              }`}
+            >
+              <div className="flex items-center justify-between mb-1">
+                <span className="text-xs font-bold">Deep Scan (Default)</span>
+                <Layers className="w-3 h-3 text-indigo-400" />
+              </div>
+              <p className="text-[11px] text-slate-400">Deep-scans Pages 1 to 5 (Top 50). Stops early on first match.</p>
+            </button>
+          </div>
+
+          {/* Quota estimate notice */}
+          <div className="flex items-center gap-2 p-2 rounded-lg bg-slate-950/60 text-[11px] text-slate-400 border border-white/5">
+            <Coins className="w-3.5 h-3.5 text-amber-400 flex-shrink-0" />
+            <span>
+              Estimated Serper Quota: <strong className="text-amber-300">~{estimatedCredits} credits max</strong>. (Stops paging at first match).
+            </span>
+          </div>
+        </div>
+
+        {/* Channel Selection Card */}
+        <div className="glass-panel p-4 md:p-5 rounded-2xl border border-white/10 space-y-3">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <Bot className="w-4 h-4 text-indigo-400" />
+              <h3 className="text-xs font-bold text-white uppercase tracking-wider">Search Channels</h3>
+            </div>
+            <span className="text-[11px] text-slate-400">
+              {selectedChannels.length} active
+            </span>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2">
+            {[
+              { id: "google", label: "Google Search", sub: "Places + Organic", active: selectedChannels.includes("google") },
+              { id: "ai_proxy", label: "AI Search", sub: "Tavily + Gemini", active: selectedChannels.includes("ai_proxy") },
+              { id: "chatgpt", label: "ChatGPT", sub: "Coming soon", disabled: true },
+              { id: "claude", label: "Claude", sub: "Coming soon", disabled: true }
+            ].map((ch) => (
+              <button
+                key={ch.id}
+                type="button"
+                disabled={ch.disabled}
+                onClick={() => toggleChannel(ch.id)}
+                className={`p-2.5 rounded-xl border text-left transition-all ${
+                  ch.disabled
+                    ? "opacity-40 cursor-not-allowed bg-slate-900/30 border-white/5"
+                    : ch.active
+                    ? "bg-indigo-500/20 border-indigo-500/40 text-white"
+                    : "bg-slate-900/60 border-white/5 text-slate-400 hover:text-white"
+                }`}
+              >
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold">{ch.label}</span>
+                  {ch.disabled ? <Lock className="w-3 h-3 text-slate-500" /> : ch.active && <Check className="w-3 h-3 text-indigo-400" />}
+                </div>
+                <span className="text-[10px] text-slate-500">{ch.sub}</span>
+              </button>
+            ))}
+          </div>
+
+          <div className="flex items-center gap-2 p-2 rounded-lg bg-slate-950/60 text-[11px] text-slate-400 border border-white/5">
+            <Info className="w-3.5 h-3.5 text-cyan-400 flex-shrink-0" />
+            <span>AI Search queries 20 live citations and analyzes business naming.</span>
           </div>
         </div>
       </div>
 
-      {/* Prompts Section */}
-      <div className="glass-panel p-6 sm:p-8 rounded-2xl shadow-xl space-y-6">
-        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-white/10 pb-4">
-          <div>
-            <h2 className="font-heading text-lg font-semibold text-white flex items-center gap-2">
-              <span>Collected Customer Prompts</span>
-              <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-cyan-500/20 text-cyan-300 border border-cyan-500/30">
-                {prompts.length} total
-              </span>
-            </h2>
-            <p className="text-xs text-slate-400 mt-0.5">
-              Filter by category, search keywords, edit wording, or add custom searches.
-            </p>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <button
-              onClick={() => setIsAddingPrompt(!isAddingPrompt)}
-              className="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-medium text-slate-200 transition-all flex items-center gap-1.5 cursor-pointer"
-            >
-              <Plus className="w-3.5 h-3.5 text-cyan-400" />
-              <span>Add Custom Prompt</span>
-            </button>
-            <button
-              onClick={onRegenerate}
-              disabled={isRegenerating}
-              className="px-3 py-1.5 rounded-lg bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-500/30 text-xs font-medium text-indigo-300 transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-            >
-              <RefreshCw className={`w-3.5 h-3.5 ${isRegenerating ? "animate-spin" : ""}`} />
-              <span>{isRegenerating ? "Refreshing..." : "Regenerate Prompts"}</span>
-            </button>
-          </div>
-        </div>
-
-        {/* Filter and Search Controls */}
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
-          {/* Category Tabs */}
-          <div className="flex items-center gap-1.5 flex-wrap">
+      {/* Prompts Management Box */}
+      <div className="glass-panel p-5 md:p-6 rounded-2xl border border-white/10 space-y-4">
+        {/* Toolbar */}
+        <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-white/5">
+          {/* Category Filter Pills */}
+          <div className="flex flex-wrap items-center gap-1.5">
             <button
               type="button"
               onClick={() => setCategoryFilter("all")}
-              className={`px-3 py-1 rounded-lg text-xs font-medium transition-all ${categoryFilter === "all"
-                ? "bg-white/15 text-white shadow-sm border border-white/20"
-                : "bg-slate-900/60 border border-white/5 text-slate-400 hover:text-white"
-                }`}
+              className={`text-xs px-2.5 py-1 rounded-lg transition-all ${
+                categoryFilter === "all"
+                  ? "bg-white text-black font-bold shadow"
+                  : "bg-white/5 text-slate-400 hover:text-white"
+              }`}
             >
               All ({prompts.length})
             </button>
-            <button
-              type="button"
-              onClick={() => setCategoryFilter("generic")}
-              className={`px-3 py-1 rounded-lg text-xs font-medium transition-all ${categoryFilter === "generic"
-                ? "bg-sky-500/20 text-sky-300 border border-sky-500/40"
-                : "bg-slate-900/60 border border-white/5 text-slate-400 hover:text-sky-300"
-                }`}
-            >
-              Generic ({genericCount})
-            </button>
-            <button
-              type="button"
-              onClick={() => setCategoryFilter("location")}
-              className={`px-3 py-1 rounded-lg text-xs font-medium transition-all ${categoryFilter === "location"
-                ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/40"
-                : "bg-slate-900/60 border border-white/5 text-slate-400 hover:text-emerald-300"
-                }`}
-            >
-              Location ({locationCount})
-            </button>
-            <button
-              type="button"
-              onClick={() => setCategoryFilter("product")}
-              className={`px-3 py-1 rounded-lg text-xs font-medium transition-all ${categoryFilter === "product"
-                ? "bg-purple-500/20 text-purple-300 border border-purple-500/40"
-                : "bg-slate-900/60 border border-white/5 text-slate-400 hover:text-purple-300"
-                }`}
-            >
-              Product ({productCount})
-            </button>
-            <button
-              type="button"
-              onClick={() => setCategoryFilter("intent")}
-              className={`px-3 py-1 rounded-lg text-xs font-medium transition-all ${categoryFilter === "intent"
-                ? "bg-amber-500/20 text-amber-300 border border-amber-500/40"
-                : "bg-slate-900/60 border border-white/5 text-slate-400 hover:text-amber-300"
-                }`}
-            >
-              Intent ({intentCount})
-            </button>
+            {(["generic", "location", "product_service", "intent_problem", "comparison_quality"] as PromptCategory[]).map((cat) => {
+              const count = prompts.filter((p) => p.category === cat).length;
+              return (
+                <button
+                  key={cat}
+                  type="button"
+                  onClick={() => setCategoryFilter(cat)}
+                  className={`text-xs px-2.5 py-1 rounded-lg transition-all ${
+                    categoryFilter === cat
+                      ? "bg-indigo-600 text-white font-bold"
+                      : "bg-white/5 text-slate-400 hover:text-white"
+                  }`}
+                >
+                  {CATEGORY_META[cat]?.label || cat} ({count})
+                </button>
+              );
+            })}
           </div>
 
-          {/* Search filter input */}
-          <div className="relative min-w-[200px]">
-            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5 pointer-events-none" />
-            <input
-              type="text"
-              placeholder="Search prompts..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full pl-8 pr-3 py-1.5 bg-slate-900/90 border border-white/10 rounded-lg text-xs text-white placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-indigo-400"
-            />
-            {searchQuery && (
-              <button
-                onClick={() => setSearchQuery("")}
-                className="absolute right-2.5 top-2 text-slate-400 hover:text-white"
-              >
-                <X className="w-3 h-3" />
-              </button>
+          {/* Action Buttons */}
+          <div className="flex items-center gap-2 flex-wrap">
+            {setPromptCount && (
+              <div className="flex items-center bg-slate-900 p-0.5 rounded-lg border border-white/10 text-xs">
+                {[20, 35, 50].map((cnt) => (
+                  <button
+                    key={cnt}
+                    type="button"
+                    disabled={isRegenerating}
+                    onClick={() => {
+                      setPromptCount(cnt);
+                      onRegenerate(cnt);
+                    }}
+                    className={`px-2 py-1 rounded text-[11px] font-semibold transition-all ${
+                      promptCount === cnt
+                        ? "bg-indigo-600 text-white shadow-sm"
+                        : "text-slate-400 hover:text-white"
+                    }`}
+                    title={`Generate ${cnt} prompts`}
+                  >
+                    {cnt}
+                  </button>
+                ))}
+              </div>
             )}
+            <button
+              type="button"
+              onClick={() => setIsAddingPrompt(true)}
+              className="text-xs px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 text-white font-medium transition-all flex items-center gap-1.5"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Add Custom</span>
+            </button>
+            <button
+              type="button"
+              disabled={isRegenerating}
+              onClick={() => onRegenerate(promptCount)}
+              className="text-xs px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 text-white font-medium transition-all flex items-center gap-1.5 disabled:opacity-50"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${isRegenerating ? "animate-spin" : ""}`} />
+              <span>Regenerate ({promptCount})</span>
+            </button>
           </div>
         </div>
 
-        {/* Add custom prompt inline form */}
-        <AnimatePresence>
-          {isAddingPrompt && (
-            <motion.div
-              initial={{ opacity: 0, height: 0 }}
-              animate={{ opacity: 1, height: "auto" }}
-              exit={{ opacity: 0, height: 0 }}
-              className="p-4 rounded-xl bg-slate-900/90 border border-indigo-500/30 space-y-3"
-            >
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold text-slate-200">New Custom Search Prompt</span>
-                <button
-                  onClick={() => setIsAddingPrompt(false)}
-                  className="text-slate-400 hover:text-white"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-              <div className="flex flex-col sm:flex-row gap-3">
-                <input
-                  type="text"
-                  placeholder="e.g. Best late night coffee spots with parking in Ahmedabad"
-                  value={newPromptText}
-                  onChange={(e) => setNewPromptText(e.target.value)}
-                  className="flex-1 px-3 py-2 bg-slate-800 border border-white/10 rounded-lg text-xs text-white placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-indigo-400"
-                />
-                <select
-                  value={newPromptCat}
-                  onChange={(e) => setNewPromptCat(e.target.value as PromptCategory)}
-                  className="px-3 py-2 bg-slate-800 border border-white/10 rounded-lg text-xs text-white focus:outline-none"
-                >
-                  <option value="generic">Generic</option>
-                  <option value="location">Location</option>
-                  <option value="product">Product</option>
-                  <option value="intent">Intent</option>
-                </select>
-                <button
-                  onClick={handleAddPrompt}
-                  className="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg text-xs font-medium transition-all"
-                >
-                  Add Prompt
-                </button>
-              </div>
-            </motion.div>
-          )}
-        </AnimatePresence>
+        {/* Add Custom Prompt Modal / Panel */}
+        {isAddingPrompt && (
+          <div className="p-4 rounded-xl bg-slate-900 border border-indigo-500/30 space-y-3">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold text-white">Add Custom Customer Search Query</span>
+              <button type="button" onClick={() => setIsAddingPrompt(false)} className="text-slate-400 hover:text-white">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <input
+              type="text"
+              value={newPromptText}
+              onChange={(e) => setNewPromptText(e.target.value)}
+              placeholder="e.g. Best cloud consulting services near Downtown"
+              className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-white/10 text-white text-xs md:text-sm focus:outline-none focus:border-indigo-500"
+            />
+            <div className="flex items-center justify-between">
+              <select
+                value={newPromptCat}
+                onChange={(e) => setNewPromptCat(e.target.value as PromptCategory)}
+                className="bg-slate-950 border border-white/10 rounded-lg px-2.5 py-1 text-xs text-white"
+              >
+                <option value="generic">Generic Discovery</option>
+                <option value="location">Location & Area</option>
+                <option value="product_service">Product & Service</option>
+                <option value="intent_problem">Intent & Problem</option>
+                <option value="comparison_quality">Comparison & Quality</option>
+              </select>
+              <button
+                type="button"
+                onClick={addCustomPrompt}
+                className="px-4 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-semibold hover:bg-indigo-500"
+              >
+                Add Query
+              </button>
+            </div>
+          </div>
+        )}
 
-        {/* Prompts Grid */}
-        <div className="max-h-[540px] overflow-y-auto pr-2 space-y-6 custom-scrollbar">
-          {categories.map((cat) => {
-            const catPrompts = filteredPrompts.filter((p) => p.category === cat);
-            if (catPrompts.length === 0) return null;
-            const meta = CATEGORY_META[cat];
+        {/* Prompts List */}
+        <div className="space-y-2 max-h-[420px] overflow-y-auto pr-1">
+          {filteredPrompts.map((p, index) => {
+            const meta = CATEGORY_META[p.category] || CATEGORY_META.generic;
+            const isEditing = editingId === p.id;
 
             return (
-              <div key={cat} className="space-y-3">
-                <div className="flex items-center justify-between border-b border-white/5 pb-2">
-                  <span className={`text-[11px] font-bold px-2.5 py-1 rounded-lg border uppercase tracking-wider ${meta.badgeClass}`}>
-                    {meta.label} ({catPrompts.length})
+              <div
+                key={p.id}
+                className="p-3 rounded-xl bg-slate-900/60 border border-white/5 hover:border-white/10 transition-all flex items-center justify-between gap-3"
+              >
+                <div className="flex items-center gap-3 flex-1 min-w-0">
+                  <span className="text-[11px] font-mono text-slate-500 flex-shrink-0">
+                    #{index + 1}
                   </span>
+                  <span className={`text-[10px] px-2 py-0.5 rounded-md font-semibold border flex-shrink-0 ${meta.badgeClass}`}>
+                    {meta.label}
+                  </span>
+
+                  {isEditing ? (
+                    <input
+                      type="text"
+                      autoFocus
+                      value={editText}
+                      onChange={(e) => setEditText(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") saveEdit(p.id);
+                        if (e.key === "Escape") setEditingId(null);
+                      }}
+                      className="flex-1 bg-slate-950 border border-indigo-500 rounded px-2 py-1 text-xs text-white focus:outline-none"
+                    />
+                  ) : (
+                    <span className="text-xs md:text-sm text-slate-200 truncate font-medium">
+                      "{p.text}"
+                    </span>
+                  )}
                 </div>
 
-                <div className="grid grid-cols-1 gap-2.5">
-                  {catPrompts.map((p, pIdx) => {
-                    const isEditing = editingId === p.id;
-                    const wordCount = p.text.trim().split(/\s+/).length;
-
-                    return (
-                      <motion.div
-                        key={p.id}
-                        layout
-                        initial={{ opacity: 0, y: 6 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        exit={{ opacity: 0, scale: 0.95 }}
-                        transition={{ duration: 0.2 }}
-                        className={`group relative overflow-hidden p-3.5 sm:p-4 rounded-xl border border-white/10 hover:border-cyan-500/40 bg-gradient-to-r from-slate-900/90 via-slate-900/70 to-slate-900/90 hover:from-slate-900 hover:to-slate-850 hover:shadow-lg hover:shadow-cyan-500/10 transition-all duration-300 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${cat === "generic"
-                          ? "border-l-4 border-l-sky-400"
-                          : cat === "location"
-                            ? "border-l-4 border-l-emerald-400"
-                            : cat === "product"
-                              ? "border-l-4 border-l-purple-400"
-                              : "border-l-4 border-l-amber-400"
-                          } ${isEditing ? "ring-2 ring-cyan-500/30 border-cyan-400" : ""}`}
+                {/* Actions */}
+                <div className="flex items-center gap-1.5 flex-shrink-0">
+                  {isEditing ? (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => saveEdit(p.id)}
+                        className="p-1.5 rounded hover:bg-emerald-500/20 text-emerald-400"
                       >
-                        {/* Top subtle highlight shimmer on hover */}
-                        <div className="absolute inset-x-0 top-0 h-[1px] bg-gradient-to-r from-transparent via-cyan-400/0 group-hover:via-cyan-400/50 to-transparent transition-all duration-500 pointer-events-none" />
-
-                        {isEditing ? (
-                          <div className="flex-1 flex items-center gap-2">
-                            <input
-                              type="text"
-                              value={editText}
-                              onChange={(e) => setEditText(e.target.value)}
-                              className="flex-1 px-3 py-1.5 bg-slate-800 border border-cyan-400 rounded-lg text-xs text-white focus:outline-none"
-                              autoFocus
-                            />
-                            <button
-                              onClick={() => saveEdit(p.id)}
-                              className="p-1.5 rounded-lg bg-emerald-500/20 text-emerald-400 hover:bg-emerald-500/30 transition-colors"
-                              title="Save"
-                            >
-                              <Check className="w-3.5 h-3.5" />
-                            </button>
-                            <button
-                              onClick={cancelEdit}
-                              className="p-1.5 rounded-lg bg-rose-500/20 text-rose-400 hover:bg-rose-500/30 transition-colors"
-                              title="Cancel"
-                            >
-                              <X className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-                        ) : (
-                          <>
-                            {/* Left Query Area */}
-                            <div className="flex items-center gap-3 flex-1 min-w-0">
-                              {/* Category Icon Badge & Number */}
-                              <div className="flex items-center gap-2 flex-shrink-0">
-                                <div
-                                  className={`w-7 h-7 rounded-lg flex items-center justify-center border shadow-inner transition-transform group-hover:scale-105 ${meta.badgeClass}`}
-                                >
-                                  {cat === "generic" && <Search className="w-3.5 h-3.5 text-sky-400" />}
-                                  {cat === "location" && <MapPin className="w-3.5 h-3.5 text-emerald-400" />}
-                                  {cat === "product" && <Sparkles className="w-3.5 h-3.5 text-purple-400" />}
-                                  {cat === "intent" && <Compass className="w-3.5 h-3.5 text-amber-400" />}
-                                </div>
-                              </div>
-
-                              {/* Prompt text */}
-                              <div className="min-w-0 flex-1">
-                                <p className="text-xs sm:text-sm text-slate-100 group-hover:text-white font-medium transition-colors leading-relaxed">
-                                  <span className="text-cyan-400/80 mr-0.5 font-serif"></span>
-                                  {p.text}
-                                  <span className="text-cyan-400/80 ml-0.5 font-serif"></span>
-                                </p>
-                              </div>
-
-                            </div>
-
-                            {/* Right Action Island: Copy, Edit, Delete */}
-                            <div className="flex items-center gap-1.5 self-end sm:self-center flex-shrink-0 bg-slate-950/70 border border-white/5 p-1 rounded-xl shadow-sm">
-                              <button
-                                onClick={() => handleCopyPrompt(p.text)}
-                                className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-800/80 hover:bg-cyan-500/20 text-slate-400 hover:text-cyan-300 border border-white/5 transition-all active:scale-95 text-[11px] font-medium"
-                                title="Copy prompt text"
-                              >
-                                <Copy className="w-3.5 h-3.5" />
-                                <span className="hidden sm:inline">Copy</span>
-                              </button>
-
-                              <button
-                                onClick={() => startEdit(p)}
-                                className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-800/80 hover:bg-white/15 text-slate-400 hover:text-white border border-white/5 transition-all active:scale-95 text-[11px] font-medium"
-                                title="Edit prompt"
-                              >
-                                <Edit2 className="w-3.5 h-3.5" />
-                                <span className="hidden sm:inline">Edit</span>
-                              </button>
-
-                              <button
-                                onClick={() => deletePrompt(p.id)}
-                                className="p-1.5 rounded-lg bg-slate-800/80 hover:bg-rose-500/20 text-slate-400 hover:text-rose-400 border border-white/5 transition-all active:scale-95"
-                                title="Delete prompt"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
-                            </div>
-                          </>
-                        )}
-                      </motion.div>
-                    );
-                  })}
+                        <Check className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setEditingId(null)}
+                        className="p-1.5 rounded hover:bg-white/10 text-slate-400"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => startEdit(p)}
+                        className="p-1.5 rounded hover:bg-white/10 text-slate-400 hover:text-white"
+                        title="Edit text"
+                      >
+                        <Edit2 className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => deletePrompt(p.id)}
+                        className="p-1.5 rounded hover:bg-rose-500/20 text-slate-400 hover:text-rose-400"
+                        title="Delete query"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </>
+                  )}
                 </div>
               </div>
             );
           })}
-
-          {filteredPrompts.length === 0 && (
-            <div className="py-12 text-center text-xs text-slate-500">
-              No prompts match your current filter. Try selecting "All" or clearing the search query.
-            </div>
-          )}
-        </div>
-      </div>
-
-      {/* Channel Selection Cards */}
-      <div className="glass-panel p-6 sm:p-8 rounded-2xl shadow-xl space-y-4">
-        <div>
-          <h2 className="font-heading text-lg font-semibold text-white flex items-center gap-2">
-            <Sliders className="w-5 h-5 text-indigo-400" />
-            Select Search Channels to Benchmark
-          </h2>
-          <p className="text-xs text-slate-400 mt-0.5">
-            Choose which search engines and AI assistants to benchmark your business on.
-          </p>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 pt-2">
-          {/* Channel 1: Google Search (Serper) */}
-          <div
-            onClick={() => toggleChannel("google")}
-            className={`p-4 rounded-xl border transition-all duration-300 cursor-pointer select-none group relative overflow-hidden ${selectedChannels.includes("google")
-              ? "bg-gradient-to-b from-indigo-950/60 to-slate-900/90 border-emerald-500/50 shadow-lg shadow-emerald-500/15 -translate-y-1"
-              : "bg-slate-900/40 border-white/10 opacity-70 hover:opacity-100 hover:border-white/20 hover:-translate-y-0.5"
-              }`}
-          >
-            <div className="flex items-center justify-between mb-2.5">
-              <div className="w-9 h-9 rounded-xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center group-hover:scale-110 transition-transform">
-                <Search className="w-4 h-4 text-emerald-400" />
-              </div>
-              <span
-                className={`w-5 h-5 rounded-full border flex items-center justify-center text-[10px] transition-all ${selectedChannels.includes("google")
-                  ? "bg-emerald-500 border-emerald-400 text-black font-bold shadow-md shadow-emerald-500/30 scale-105"
-                  : "border-slate-600 bg-slate-800/50"
-                  }`}
-              >
-                {selectedChannels.includes("google") && <Check className="w-3.5 h-3.5 stroke-[3]" />}
-              </span>
-            </div>
-            <h3 className="font-semibold text-sm text-white group-hover:text-emerald-300 transition-colors">
-              Google Search
-            </h3>
-            <p className="text-[11px] text-slate-400 mt-1 leading-snug">
-              Local 3-Pack (Maps) &amp; Organic SERP Rankings via Serper.
-            </p>
-            <div className="mt-3 flex items-center gap-1.5">
-              <span className="relative flex h-2 w-2">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-                <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
-              </span>
-              <span className="text-[10px] font-semibold text-emerald-300">
-                Active Benchmark
-              </span>
-            </div>
-          </div>
-
-          {/* Channel 2: AI Search (Free Proxy) */}
-          <div
-            onClick={() => toggleChannel("ai_proxy")}
-            className={`p-4 rounded-xl border transition-all duration-300 cursor-pointer select-none group relative overflow-hidden ${selectedChannels.includes("ai_proxy")
-              ? "bg-gradient-to-b from-cyan-950/60 to-slate-900/90 border-cyan-500/50 shadow-lg shadow-cyan-500/15 -translate-y-1"
-              : "bg-slate-900/40 border-white/10 opacity-70 hover:opacity-100 hover:border-white/20 hover:-translate-y-0.5"
-              }`}
-          >
-            <div className="flex items-center justify-between mb-2.5">
-              <div className="w-9 h-9 rounded-xl bg-cyan-500/10 border border-cyan-500/20 flex items-center justify-center group-hover:scale-110 transition-transform">
-                <Bot className="w-4 h-4 text-cyan-400" />
-              </div>
-              <span
-                className={`w-5 h-5 rounded-full border flex items-center justify-center text-[10px] transition-all ${selectedChannels.includes("ai_proxy")
-                  ? "bg-cyan-500 border-cyan-400 text-black font-bold shadow-md shadow-cyan-500/30 scale-105"
-                  : "border-slate-600 bg-slate-800/50"
-                  }`}
-              >
-                {selectedChannels.includes("ai_proxy") && <Check className="w-3.5 h-3.5 stroke-[3]" />}
-              </span>
-            </div>
-            <h3 className="font-semibold text-sm text-white group-hover:text-cyan-300 transition-colors">
-              AI Search (Gemini Proxy)
-            </h3>
-            <p className="text-[11px] text-slate-400 mt-1 leading-snug">
-              Tavily web retrieval + Gemini recommendation synthesis.
-            </p>
-            <div className="mt-3 flex items-center gap-1.5">
-              <span className="relative flex h-2 w-2">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-cyan-400 opacity-75" />
-                <span className="relative inline-flex rounded-full h-2 w-2 bg-cyan-500" />
-              </span>
-              <span className="text-[10px] font-semibold text-cyan-300">
-                Active Benchmark
-              </span>
-            </div>
-          </div>
-
-          {/* Channel 3: ChatGPT Search (Stub) */}
-          <div className="p-4 rounded-xl border border-white/5 bg-slate-950/30 opacity-50 cursor-not-allowed select-none">
-            <div className="flex items-center justify-between mb-2">
-              <div className="w-8 h-8 rounded-lg bg-slate-800 flex items-center justify-center">
-                <Bot className="w-4 h-4 text-slate-400" />
-              </div>
-              <Lock className="w-3.5 h-3.5 text-slate-500" />
-            </div>
-            <h3 className="font-semibold text-sm text-slate-400">ChatGPT Search</h3>
-            <p className="text-[11px] text-slate-500 mt-1 leading-snug">
-              Direct OpenAI search adapter for plus/team citations.
-            </p>
-            <span className="inline-block mt-3 px-2 py-0.5 rounded text-[10px] font-semibold bg-slate-800 text-slate-400">
-              Coming Soon (Paid API)
-            </span>
-          </div>
-
-          {/* Channel 4: Claude Search (Stub) */}
-          <div className="p-4 rounded-xl border border-white/5 bg-slate-950/30 opacity-50 cursor-not-allowed select-none">
-            <div className="flex items-center justify-between mb-2">
-              <div className="w-8 h-8 rounded-lg bg-slate-800 flex items-center justify-center">
-                <Sparkles className="w-4 h-4 text-slate-400" />
-              </div>
-              <Lock className="w-3.5 h-3.5 text-slate-500" />
-            </div>
-            <h3 className="font-semibold text-sm text-slate-400">Claude Search</h3>
-            <p className="text-[11px] text-slate-500 mt-1 leading-snug">
-              Anthropic Claude direct web grounding adapter.
-            </p>
-            <span className="inline-block mt-3 px-2 py-0.5 rounded text-[10px] font-semibold bg-slate-800 text-slate-400">
-              Coming Soon (Paid API)
-            </span>
-          </div>
         </div>
       </div>
 
       {/* Navigation Buttons */}
       <div className="flex items-center justify-between pt-2">
         <button
+          type="button"
           onClick={onBack}
-          className="px-6 py-3 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-sm font-medium text-slate-300 hover:text-white transition-all flex items-center gap-2 cursor-pointer"
+          className="px-4 py-2.5 rounded-xl border border-white/10 hover:bg-white/5 text-slate-400 hover:text-white text-xs md:text-sm font-semibold transition-all flex items-center gap-2"
         >
           <ArrowLeft className="w-4 h-4" />
-          <span>Edit Business</span>
+          <span>Back to Profile</span>
         </button>
 
         <button
+          type="button"
           onClick={onStartScan}
           disabled={prompts.length === 0 || selectedChannels.length === 0}
-          className="px-8 py-3.5 rounded-xl font-heading font-semibold text-sm text-white bg-gradient-to-r from-indigo-500 via-indigo-600 to-cyan-500 hover:from-indigo-400 hover:via-indigo-500 hover:to-cyan-400 shadow-lg shadow-indigo-500/25 transition-all flex items-center gap-2 shine-sweep cursor-pointer active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
+          className="px-6 py-3 rounded-xl bg-gradient-to-r from-indigo-600 via-indigo-500 to-cyan-500 text-white font-heading font-bold text-xs md:text-sm shadow-lg shadow-indigo-500/25 hover:shadow-indigo-500/40 hover:scale-[1.01] active:scale-[0.99] transition-all flex items-center gap-2 disabled:opacity-50"
         >
-          <span>Scan All {prompts.length} Prompts</span>
+          <span>Start Visibility Scan ({prompts.length} Queries)</span>
           <ArrowRight className="w-4 h-4" />
         </button>
       </div>

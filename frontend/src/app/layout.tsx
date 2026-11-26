@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import { Toaster } from "sonner";
 import Header from "@/components/Header";
 import "./globals.css";
@@ -35,7 +36,9 @@ export default function RootLayout({
         </div>
 
         {/* Header navigation & status */}
-        <Header />
+        <Suspense fallback={<header className="sticky top-0 z-50 backdrop-blur-xl bg-[#070A12]/80 border-b border-white/10 h-16" />}>
+          <Header />
+        </Suspense>
 
         {/* Main Content */}
         <main className="flex-1 relative z-10 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">

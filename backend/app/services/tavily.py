@@ -3,6 +3,7 @@ from typing import Dict, Any, List
 import httpx
 from app.config import settings
 from app.services.http_client import get_http_client
+from app.services.matcher import normalize_search_query
 
 logger = logging.getLogger(__name__)
 
@@ -11,6 +12,7 @@ async def search_tavily(prompt: str, city: str = "", country: str = "") -> Dict[
     Calls Tavily Search API.
     Returns list of snippets [{title, url, content}] and error if any.
     """
+    prompt = normalize_search_query(prompt)
     query_str = f"{prompt} in {city}, {country}".strip(" ,")
 
     if not settings.has_tavily():
@@ -25,7 +27,7 @@ async def search_tavily(prompt: str, city: str = "", country: str = "") -> Dict[
     payload = {
         "query": query_str,
         "search_depth": "basic",
-        "max_results": 10
+        "max_results": 20
     }
 
     try:

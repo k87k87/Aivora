@@ -1,13 +1,14 @@
 from typing import List, Dict, Any, Optional
 from collections import defaultdict
+from app.services.matcher import extract_clean_domain
 
 def calculate_scoring_summary(
     results: List[Dict[str, Any]], 
     channels: List[str]
 ) -> Dict[str, Any]:
     """
-    Computes overall and per-channel visibility score, average rank,
-    top competitors, and category breakdowns.
+    Computes overall and per-channel visibility score, top_3_rate, top_10_rate,
+    top_50_rate, local_pack_rate, average_rank, best_page, top competitors, and category breakdowns.
     """
     total_results = len(results)
     if total_results == 0:
@@ -57,7 +58,12 @@ def calculate_scoring_summary(
                 "channel": ch,
                 "channel_name": "Google Search" if ch == "google" else "AI Search (free proxy)",
                 "visibility_score": 0.0,
+                "top_3_rate": 0.0,
+                "top_10_rate": 0.0,
+                "top_50_rate": 0.0,
+                "local_pack_rate": 0.0,
                 "average_rank": None,
+                "best_page": None,
                 "found_count": 0,
                 "total_count": 0,
                 "top_competitors": [],
@@ -66,7 +72,12 @@ def calculate_scoring_summary(
             continue
 
         found_ch = 0
+        top_3_count = 0
+        top_10_count = 0
+        top_50_count = 0
+        local_pack_count = 0
         ranks_ch: List[int] = []
+        pages_found_ch: List[int] = []
         comp_counter_ch: Dict[str, Dict[str, Any]] = defaultdict(lambda: {"count": 0, "best_rank": 999})
         cat_stats: Dict[str, Dict[str, int]] = defaultdict(lambda: {"found": 0, "total": 0})
 
@@ -74,11 +85,27 @@ def calculate_scoring_summary(
             cat = item.get("category", "generic") or "generic"
             cat_stats[cat]["total"] += 1
             
-            if item.get("found"):
+            rank = item.get("rank")
+            is_found = bool(item.get("found"))
+            page_found = item.get("page_found")
+            local_pack_rank = item.get("local_pack_rank")
+
+            if local_pack_rank is not None:
+                local_pack_count += 1
+
+            if is_found and rank is not None and isinstance(rank, int):
                 found_ch += 1
                 cat_stats[cat]["found"] += 1
-                if item.get("rank") is not None and isinstance(item.get("rank"), int):
-                    ranks_ch.append(item["rank"])
+                ranks_ch.append(rank)
+                if page_found and isinstance(page_found, int):
+                    pages_found_ch.append(page_found)
+
+                if rank <= 3:
+                    top_3_count += 1
+                if rank <= 10:
+                    top_10_count += 1
+                if rank <= 50:
+                    top_50_count += 1
 
             # Detail competitors
             comps_detail = item.get("competitors_detail", [])
@@ -86,9 +113,15 @@ def calculate_scoring_summary(
                 for cd in comps_detail:
                     cname = cd.get("name", "").strip()
                     crank = cd.get("rank", 999)
-                    if cname:
-                        comp_counter_ch[cname]["count"] += 1
-                        comp_counter_ch[cname]["best_rank"] = min(comp_counter_ch[cname]["best_rank"], crank)
+                    curl = cd.get("source_url")
+                    label = cname
+                    if curl:
+                        cdom = extract_clean_domain(curl)
+                        if cdom and cdom not in cname.lower():
+                            label = f"{cname} ({cdom})"
+                    if label:
+                        comp_counter_ch[label]["count"] += 1
+                        comp_counter_ch[label]["best_rank"] = min(comp_counter_ch[label]["best_rank"], crank)
             else:
                 for c in item.get("competitors", []):
                     if c and isinstance(c, str):
@@ -97,7 +130,12 @@ def calculate_scoring_summary(
                             comp_counter_ch[cname]["count"] += 1
 
         vis_score_ch = round((found_ch / total_ch) * 100.0, 1) if total_ch > 0 else 0.0
+        t3_rate = round((top_3_count / total_ch) * 100.0, 1) if total_ch > 0 else 0.0
+        t10_rate = round((top_10_count / total_ch) * 100.0, 1) if total_ch > 0 else 0.0
+        t50_rate = round((top_50_count / total_ch) * 100.0, 1) if total_ch > 0 else 0.0
+        lp_rate = round((local_pack_count / total_ch) * 100.0, 1) if total_ch > 0 else 0.0
         avg_rank_ch = round(sum(ranks_ch) / len(ranks_ch), 1) if ranks_ch else None
+        best_page_ch = min(pages_found_ch) if pages_found_ch else None
 
         # Sorted top competitors for channel
         sorted_comps_ch = sorted(
@@ -116,7 +154,12 @@ def calculate_scoring_summary(
             "channel": ch,
             "channel_name": "Google Search" if ch == "google" else "AI Search (free proxy)",
             "visibility_score": vis_score_ch,
+            "top_3_rate": t3_rate,
+            "top_10_rate": t10_rate,
+            "top_50_rate": t50_rate,
+            "local_pack_rate": lp_rate,
             "average_rank": avg_rank_ch,
+            "best_page": best_page_ch,
             "found_count": found_ch,
             "total_count": total_ch,
             "top_competitors": sorted_comps_ch,
@@ -126,7 +169,6 @@ def calculate_scoring_summary(
     overall_vis_score = round((overall_found / total_results) * 100.0, 1) if total_results > 0 else 0.0
     overall_avg_rank = round(sum(overall_ranks) / len(overall_ranks), 1) if overall_ranks else None
 
-    # Top competitors overall
     sorted_comps_overall = sorted(
         [{"name": k, "count": v["count"], "best_rank": v["best_rank"] if v["best_rank"] != 999 else 1} 
          for k, v in competitor_counter_overall.items()],

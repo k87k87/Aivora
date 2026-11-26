@@ -16,6 +16,7 @@ class Settings:
     GROQ_MODEL: str = os.getenv("GROQ_MODEL", "openai/gpt-oss-120b").strip()
     SERPER_API_KEY: str = os.getenv("SERPER_API_KEY", "").strip()
     TAVILY_API_KEY: str = os.getenv("TAVILY_API_KEY", "").strip()
+    PAGESPEED_API_KEY: str = os.getenv("PAGESPEED_API_KEY", "").strip()
     FRONTEND_ORIGIN: str = os.getenv("FRONTEND_ORIGIN", "http://localhost:3000").strip()
     CACHE_TTL_HOURS: int = int(os.getenv("CACHE_TTL_HOURS", "24"))
     DATABASE_URL: str = os.getenv("DATABASE_URL", "postgresql://postgres:postgres@localhost:5432/ai_visibility_pro")
@@ -60,6 +61,10 @@ class Settings:
     @classmethod
     def has_tavily(cls) -> bool:
         return cls.is_key_valid(cls.TAVILY_API_KEY)
+
+    @classmethod
+    def has_pagespeed(cls) -> bool:
+        return cls.is_key_valid(cls.PAGESPEED_API_KEY)
 
     @classmethod
     def get_channel_status(cls) -> dict[str, bool]:

@@ -1,0 +1,70 @@
+{
+  "crawlers": [
+    {
+      "name": "GPTBot",
+      "owner": "OpenAI",
+      "user_agent": "GPTBot",
+      "description": "General web crawler for OpenAI model training and data ingestion"
+    },
+    {
+      "name": "ChatGPT-User",
+      "owner": "OpenAI",
+      "user_agent": "ChatGPT-User",
+      "description": "Used by ChatGPT search and real-time user browsing requests"
+    },
+    {
+      "name": "OAI-SearchBot",
+      "owner": "OpenAI",
+      "user_agent": "OAI-SearchBot",
+      "description": "Search index crawler for SearchGPT"
+    },
+    {
+      "name": "ClaudeBot",
+      "owner": "Anthropic",
+      "user_agent": "ClaudeBot",
+      "description": "Anthropic web crawler for AI assistants and Claude"
+    },
+    {
+      "name": "Claude-Web",
+      "owner": "Anthropic",
+      "user_agent": "Claude-Web",
+      "description": "Web fetcher for real-time user requests in Claude"
+    },
+    {
+      "name": "Google-Extended",
+      "owner": "Google",
+      "user_agent": "Google-Extended",
+      "description": "Google crawler control token for Gemini and Vertex AI training"
+    },
+    {
+      "name": "PerplexityBot",
+      "owner": "Perplexity AI",
+      "user_agent": "PerplexityBot",
+      "description": "Crawler powering Perplexity AI answer engine index and citations"
+    },
+    {
+      "name": "Bytespider",
+      "owner": "ByteDance",
+      "user_agent": "Bytespider",
+      "description": "ByteDance LLM training and search indexing crawler"
+    },
+    {
+      "name": "Amazonbot",
+      "owner": "Amazon",
+      "user_agent": "Amazonbot",
+      "description": "Amazon web crawler for Alexa and generative AI services"
+    },
+    {
+      "name": "Applebot-Extended",
+      "owner": "Apple",
+      "user_agent": "Applebot-Extended",
+      "description": "Apple bot for training Apple Intelligence and Siri models"
+    },
+    {
+      "name": "CCBot",
+      "owner": "Common Crawl",
+      "user_agent": "CCBot",
+      "description": "Common Crawl open dataset crawler widely used by open-weights AI foundation models"
+    }
+  ]
+}

@@ -52,27 +52,36 @@ async def export_run_csv(run_id: str):
         "Channel",
         "Status",
         "Rank",
+        "Bucket",
         "Rank Type",
-        "Matched Name",
-        "Match Confidence (%)",
-        "Source URL",
-        "Top Competitors Shown Instead"
+        "Match Type",
+        "Matched URL",
+        "Page Found",
+        "Pages Scanned",
+        "Local Pack Rank",
+        "Cited",
+        "Mentioned",
+        "Top Competitors"
     ])
 
     results = run_data.get("results", [])
     for r in results:
         comps = "; ".join(r.get("competitors", []))
-        score_val = f"{r.get('match_score'):.1f}%" if r.get("match_score") is not None else ""
         writer.writerow([
             r.get("prompt", ""),
             r.get("category", "generic"),
             r.get("channel", ""),
             "Found" if r.get("found") else "Not Found",
             r.get("rank") if r.get("rank") is not None else "N/A",
+            r.get("bucket", "not_in_top_50"),
             r.get("rank_type", "not_found"),
-            r.get("matched_name") or "",
-            score_val,
-            r.get("source_url") or "",
+            r.get("match_type") or "",
+            r.get("matched_url") or "",
+            r.get("page_found") or "",
+            r.get("pages_scanned", 1),
+            r.get("local_pack_rank") or "",
+            "Yes" if r.get("cited") else "No",
+            "Yes" if r.get("mentioned") else "No",
             comps
         ])
 

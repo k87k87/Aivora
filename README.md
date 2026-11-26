@@ -141,3 +141,46 @@ npm run dev
 | `GET` | `/api/checks/{run_id}` | Polls live scan progress, results, and computed scoring |
 | `GET` | `/api/runs` | Fetches historical visibility scan runs |
 | `GET` | `/api/runs/{run_id}/export.csv` | Downloads complete CSV audit report |
+
+---
+
+## 🔍 Website Audit & Improvement Plan (New Feature)
+
+A comprehensive, evidence-grounded website crawler and digital presence auditor that diagnoses ranking blockers, evaluates Schema.org markup, measures Core Web Vitals, identifies content gaps, and outputs prioritized action plans with draft copy.
+
+### 1. 56 Deterministic Code-Evaluated Checks
+Code decides what is wrong; Gemini synthesizes, prioritizes, and drafts copy only for verified code facts:
+
+- **Technical Foundation (15 checks)**: HTTPS enforcement, HTTP-to-HTTPS redirect, WWW consistency, 200 OK responses, broken internal links, broken external links, redirect chains, robots.txt presence, Googlebot access, XML sitemap presence, valid sitemap URLs, mobile viewport, JavaScript dependency detection, mixed content, custom 404 responses.
+- **On-Page SEO (14 checks)**: Title tag presence, length (30-65 chars), uniqueness, meta description presence, length (70-160 chars), uniqueness, single H1, heading hierarchy, image missing alt text, thin content (<250 words), canonical URL validity, noindex presence, HTML `lang` attribute, Open Graph tags.
+- **Local Signals & NAP (10 checks)**: Name/Address/Phone (NAP) visibility, NAP consistency across pages, city/area in Title/H1, city/area in body text, clickable tel links, Google Maps embed/link, opening hours, Google Business Profile link, reviews/testimonials, dedicated contact page. *(Automatically marked `not_applicable` for online-only businesses)*.
+- **Structured Schema Data (5 checks)**: Schema.org JSON-LD presence, JSON syntax validity, business type alignment, required fields completion, FAQPage schema when FAQ content is present.
+- **AI Search Readiness (8 checks)**: AI crawler access (GPTBot, ClaudeBot, PerplexityBot, Bytespider, Amazonbot, Applebot), key business info in readable HTML text (not PDFs/images), clear service/product offerings, detailed About-Us narrative, FAQ content, freshness/copyright signals, brand entity clarity on homepage, `llms.txt` presence.
+- **Speed & Core Web Vitals (4 checks)**: Google Lighthouse Mobile performance score, Largest Contentful Paint (LCP), Cumulative Layout Shift (CLS), Total Blocking Time (TBT). *(Reports clean `unknown` status when free `PAGESPEED_API_KEY` is omitted)*.
+
+### 2. Digital Presence Mode (No Website Required)
+For local businesses without a dedicated website, the Presence Audit evaluates:
+- Google Business Profile (GBP) verification, rating, and review count.
+- Citations across 50+ local directories, social platforms, and review portals.
+- Grounded draft copy generator: about-us narrative, service bullets, and starter customer FAQs with 1-click copy.
+
+### 3. Search Query Gap Analysis
+Cross-references queries where the business did not rank in the Top 10 or Top 50 against crawled page content, identifying missed topics and suggesting proposed section headings, outlines, and target keywords.
+
+### 4. History, Re-Scans & Before/After Comparison
+- `/audits`: Full historical list of website and presence audits with score rings and search.
+- `/api/audits/{id}/rescan`: One-click re-scan linked to parent audit.
+- `/api/audits/{id}/compare/{parent_id}`: Compares audits to show score deltas, fixed issues, and new regressions.
+
+### 5. Audit API Endpoints
+
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| `GET` | `/api/audits/meta` | Returns categories, severities, efforts, statuses, and crawl stages |
+| `POST` | `/api/audits` | Dispatches background audit (`mode="website"` or `"presence"`) |
+| `GET` | `/api/audits/{id}` | Fetches live audit status, scores, findings, gaps, and advice |
+| `GET` | `/api/audits/{id}/pages` | Returns list of crawled pages with word counts and status |
+| `POST` | `/api/audits/{id}/rescan` | Dispatches a new audit linked to the parent |
+| `GET` | `/api/audits/{id}/compare/{other_id}` | Computes score deltas, fixed findings, and new regressions |
+| `POST` | `/api/audits/{id}/advice/retry` | Re-triggers Gemini strategic advice generation |
+| `GET` | `/api/audits` | Returns audit history list |

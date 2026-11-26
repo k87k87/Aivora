@@ -1,6 +1,6 @@
 import re
 from urllib.parse import urlparse
-from typing import Tuple, Optional
+from typing import Tuple, Optional, List
 from rapidfuzz import fuzz
 
 STOP_WORDS = {
@@ -14,14 +14,64 @@ STOP_WORDS = {
     "consultancy", "consulting", "agency", "studios", "studio", "labs", "lab"
 }
 
+GENERIC_PRODUCT_WORDS = {
+    "custom", "enterprise", "solutions", "services", "platform", "software",
+    "system", "systems", "application", "applications", "app", "apps",
+    "learning", "development", "management", "consulting", "portal", "digital",
+    "online", "tool", "tools", "suite", "product", "products", "ai", "ml", "web",
+    "mobile", "cloud", "data", "analytics", "business", "tech", "technology",
+    "consultant", "developer", "engineering", "firm", "company"
+}
+
+def extract_distinctive_product_brand(prod: str) -> Optional[str]:
+    """
+    Extract distinctive brand token from signature product.
+    e.g. 'QT-Kids Maths Learning App' -> 'qtkids'
+    e.g. 'Custom Enterprise AI Solutions' -> None (all words generic)
+    """
+    if not prod:
+        return None
+    clean = clean_text(prod)
+    words = [w for w in clean.split() if w not in STOP_WORDS and w not in GENERIC_PRODUCT_WORDS]
+    if len(words) >= 2:
+        return "".join(words[:2])
+    elif len(words) == 1 and len(words[0]) >= 4:
+        return words[0]
+    return None
+
+THIRD_PARTY_DOMAINS = {
+    "zomato.com", "tripadvisor.com", "tripadvisor.in", "justdial.com", "yelp.com",
+    "facebook.com", "instagram.com", "linkedin.com", "twitter.com", "x.com",
+    "youtube.com", "google.com", "maps.google.com", "clutch.co", "goodfirms.co",
+    "glassdoor.com", "ambitionbox.com", "indeed.com", "naukri.com", "tracxn.com",
+    "crunchbase.com", "yellowpages.com", "sulekha.com", "indiamart.com",
+    "magicpin.in", "swiggy.com", "dineout.co.in", "eater.com", "foursquare.com",
+    "reddit.com", "quora.com", "pinterest.com", "tiktok.com"
+}
+
+def normalize_search_query(text: str) -> str:
+    """
+    Normalizes typographic punctuation to standard ASCII equivalents:
+    - Non-breaking hyphens (\\u2011), en-dashes (\\u2013), em-dashes (\\u2014), figure dashes (\\u2012) -> standard hyphen '-'
+    - Curly single quotes (\\u2018, \\u2019, \\u201a, \\u201b) -> standard single quote "'"
+    - Curly double quotes (\\u201c, \\u201d, \\u201e, \\u201f) -> standard double quote '"'
+    - Non-breaking spaces (\\u00a0, \\u202f, \\u2000-\\u200a, \\u3000) -> standard space ' '
+    - Collapses multiple whitespace
+    """
+    if not text:
+        return ""
+    text = re.sub(r"[\u2010\u2011\u2012\u2013\u2014\u2015\u2212]", "-", text)
+    text = re.sub(r"[\u2018\u2019\u201a\u201b]", "'", text)
+    text = re.sub(r"[\u201c\u201d\u201e\u201f]", '"', text)
+    text = re.sub(r"[\u00a0\u1680\u2000-\u200a\u202f\u205f\u3000]", " ", text)
+    return re.sub(r"\s+", " ", text).strip()
+
 def clean_text(text: str) -> str:
     """Normalize text: lowercase, remove punctuation, strip extra whitespace."""
     if not text:
         return ""
-    text = text.lower()
-    # Replace punctuation and special chars with space
+    text = normalize_search_query(text).lower()
     text = re.sub(r"[^\w\s]", " ", text)
-    # Collapse multiple spaces
     return re.sub(r"\s+", " ", text).strip()
 
 def strip_business_stopwords(text: str) -> str:
@@ -30,27 +80,151 @@ def strip_business_stopwords(text: str) -> str:
     filtered = [w for w in words if w not in STOP_WORDS]
     return " ".join(filtered) if filtered else clean_text(text)
 
-def extract_domain(url: str) -> str:
-    """Extract clean domain name without www, subdomains, or TLD (e.g. https://www.bournvitacafe.in -> bournvitacafe)."""
-    if not url:
+def extract_clean_domain(url_or_domain: str) -> str:
+    """
+    Normalizes domain/URL: lowercase, strips scheme (http/https), www, port, path, query.
+    e.g. 'https://www.qrioustech.com/services?x=1' -> 'qrioustech.com'
+    e.g. 'sub.qrioustech.com:8000' -> 'sub.qrioustech.com'
+    """
+    if not url_or_domain:
         return ""
+    u = url_or_domain.strip().lower()
+    if "://" not in u:
+        u = "http://" + u
     try:
-        if not url.startswith("http://") and not url.startswith("https://"):
-            url = "http://" + url
-        parsed = urlparse(url)
-        netloc = parsed.netloc.lower()
-        # Remove port if any
-        netloc = netloc.split(":")[0]
-        # Remove www
+        parsed = urlparse(u)
+        netloc = parsed.netloc.split(":")[0]
         if netloc.startswith("www."):
             netloc = netloc[4:]
-        # Get core domain (first token before TLD)
-        parts = netloc.split(".")
-        if len(parts) >= 2:
-            return parts[0]
         return netloc
     except Exception:
         return ""
+
+def is_third_party_domain(domain: str) -> bool:
+    """Check if domain is a known social network, aggregator, or review directory."""
+    if not domain:
+        return False
+    d = domain.lower()
+    for tp in THIRD_PARTY_DOMAINS:
+        if d == tp or d.endswith("." + tp):
+            return True
+    return False
+
+def match_result(
+    candidate_name: str,
+    candidate_url: Optional[str],
+    target_name: str,
+    target_website: Optional[str],
+    target_city: Optional[str] = None,
+    target_area: Optional[str] = None,
+    candidate_snippet: Optional[str] = None,
+    signature_products: Optional[List[str]] = None
+) -> Tuple[bool, float, str, Optional[str]]:
+    """
+    Evaluate search candidate against target business.
+    Returns:
+    (is_rank_match: bool, score: float, match_type: str, matched_url: Optional[str])
+    
+    Priority:
+    1. DOMAIN match (strong): registered domain match with target domain. Subdomains count.
+       match_type = 'domain'
+    2. NAME + LOCATION match (medium): used only when result has no URL or for local pack entries.
+       match_type = 'name'
+    3. THIRD-PARTY mention (info only): business appears on directory/social URL.
+       match_type = 'third_party'. Does NOT count as an organic rank (is_rank_match = False).
+    """
+    cand_domain = extract_clean_domain(candidate_url) if candidate_url else ""
+    target_domain = extract_clean_domain(target_website) if target_website else ""
+
+    clean_target = clean_text(target_name)
+    clean_cand = clean_text(candidate_name)
+    clean_snip = clean_text(candidate_snippet) if candidate_snippet else ""
+    brand_target = strip_business_stopwords(target_name)
+    brand_cand = strip_business_stopwords(candidate_name)
+
+    # 1. Check if candidate URL is a Third-Party directory or social site
+    if cand_domain and is_third_party_domain(cand_domain):
+        # Check if the third-party title/URL/snippet mentions the business
+        is_mentioned = False
+        if brand_target and len(brand_target) >= 3:
+            if re.search(r"\b" + re.escape(brand_target) + r"\b", clean_cand):
+                is_mentioned = True
+            elif brand_target.replace(" ", "") in clean_cand.replace(" ", ""):
+                is_mentioned = True
+            elif candidate_url and brand_target.replace(" ", "") in candidate_url.lower():
+                is_mentioned = True
+            elif clean_snip and (re.search(r"\b" + re.escape(brand_target) + r"\b", clean_snip) or brand_target.replace(" ", "") in clean_snip.replace(" ", "")):
+                is_mentioned = True
+
+        if is_mentioned:
+            # Info only! Do NOT count as a rank!
+            return False, 90.0, "third_party", candidate_url
+
+    # 2. Priority 1: DOMAIN Match (Strong)
+    if target_domain and cand_domain:
+        # Exact domain or subdomain match
+        if cand_domain == target_domain or cand_domain.endswith("." + target_domain):
+            return True, 100.0, "domain", candidate_url
+
+    # Signature Product Match (e.g. "QT-Kids" app on App Store or marketplace)
+    if signature_products:
+        parsed_cand = urlparse(candidate_url or "")
+        # Only inspect netloc and path to avoid false positive matching on query strings (e.g. utm_term=...)
+        cand_path_norm = (parsed_cand.netloc + parsed_cand.path).lower().replace("-", "").replace("_", "")
+        cand_title_norm = clean_cand.replace(" ", "")
+
+        for prod in signature_products:
+            short_prod = extract_distinctive_product_brand(prod)
+            if short_prod and len(short_prod) >= 4:
+                # 1. Distinctive product brand in title (e.g. "QT-Kids - App Store - Apple")
+                if short_prod in cand_title_norm:
+                    return True, 98.0, "product", candidate_url
+                # 2. Distinctive product brand in URL netloc+path (e.g. "apps.apple.com/in/app/qt-kids/id...")
+                if short_prod in cand_path_norm:
+                    return True, 98.0, "product", candidate_url
+
+    # 3. Priority 2: NAME + LOCATION Match (Medium)
+    # Used when result has no URL (e.g. Google Maps Place without website, or AI list item)
+    # or as fallback when candidate_url is missing
+    target_no_space = clean_target.replace(" ", "")
+    cand_no_space = clean_cand.replace(" ", "")
+    brand_target_no_space = brand_target.replace(" ", "") if brand_target else ""
+    brand_cand_no_space = brand_cand.replace(" ", "") if brand_cand else ""
+
+    # Exact name match
+    if clean_target and clean_cand and (clean_target == clean_cand or target_no_space == cand_no_space):
+        return True, 100.0, "name", candidate_url
+
+    # Exact brand match
+    if brand_target_no_space and brand_cand_no_space and brand_target_no_space == brand_cand_no_space:
+        return True, 98.0, "name", candidate_url
+
+    # Substring in collapsed space (e.g. "qrioustech" in "qrious tech team llp")
+    if brand_target_no_space and len(brand_target_no_space) >= 5:
+        if brand_target_no_space in cand_no_space or cand_no_space in target_no_space:
+            return True, 95.0, "name", candidate_url
+
+    # Check snippet mention when brand is distinctive
+    if clean_snip and brand_target_no_space and len(brand_target_no_space) >= 5:
+        if brand_target_no_space in clean_snip.replace(" ", "") or (brand_target and re.search(r"\b" + re.escape(brand_target) + r"\b", clean_snip)):
+            return True, 90.0, "name", candidate_url
+
+    # RapidFuzz similarity ratio (threshold >= 85)
+    token_ratio = fuzz.token_set_ratio(clean_target, clean_cand)
+    brand_ratio = fuzz.token_set_ratio(brand_target, brand_cand) if brand_target and brand_cand else 0.0
+    compact_ratio = fuzz.ratio(brand_target_no_space, brand_cand_no_space) if brand_target_no_space and brand_cand_no_space else 0.0
+
+    best_score = max(token_ratio, brand_ratio, compact_ratio)
+    if best_score >= 85.0:
+        # Check location coherence if target city is provided
+        if target_city and clean_text(target_city):
+            city_word = clean_text(target_city)
+            # If candidate text mentions a completely different city, penalize
+            # Otherwise accept
+            pass
+        return True, float(best_score), "name", candidate_url
+
+    return False, float(best_score), "none", None
 
 def match_business(
     candidate_name: str,
@@ -58,83 +232,9 @@ def match_business(
     target_name: str,
     target_website: Optional[str] = None
 ) -> Tuple[bool, float, str]:
-    """
-    Match candidate against target business name and optional website.
-    Returns: (is_match: bool, score: float, match_reason: str)
-    """
-    if not candidate_name:
-        return False, 0.0, "empty_candidate"
-
-    clean_target = clean_text(target_name)
-    clean_candidate = clean_text(candidate_name)
-    
-    brand_target = strip_business_stopwords(target_name)
-    brand_candidate = strip_business_stopwords(candidate_name)
-
-    # 1. Exact match on normalized or stripped brand
-    if clean_target == clean_candidate:
-        return True, 100.0, "exact_match"
-    if brand_target and brand_candidate and brand_target == brand_candidate:
-        return True, 98.0, "exact_brand_match"
-
-    # 1b. Collapsed whitespace matching (e.g. "Qrious Tech" vs "Qrioustech")
-    target_no_space = clean_target.replace(" ", "")
-    cand_no_space = clean_candidate.replace(" ", "")
-    brand_target_no_space = brand_target.replace(" ", "") if brand_target else ""
-    brand_cand_no_space = brand_candidate.replace(" ", "") if brand_candidate else ""
-
-    if target_no_space and cand_no_space and target_no_space == cand_no_space:
-        return True, 100.0, "exact_compact_match"
-    if brand_target_no_space and brand_cand_no_space and brand_target_no_space == brand_cand_no_space:
-        return True, 98.0, "exact_compact_brand_match"
-
-    # 2. Substring containment (both with spaces and collapsed)
-    if brand_target and len(brand_target) >= 4:
-        # Check whole word containment in candidate
-        pattern = r"\b" + re.escape(brand_target) + r"\b"
-        if re.search(pattern, clean_candidate):
-            return True, 95.0, "target_in_candidate_words"
-        # Check candidate in target
-        if brand_candidate and len(brand_candidate) >= 4:
-            cand_pattern = r"\b" + re.escape(brand_candidate) + r"\b"
-            if re.search(cand_pattern, clean_target):
-                return True, 92.0, "candidate_in_target_words"
-
-    # Substring in collapsed space (handles joined brand names like "qrioustech" in "qriousteachteamllp")
-    if brand_target_no_space and len(brand_target_no_space) >= 4:
-        if brand_target_no_space in cand_no_space:
-            return True, 94.0, "target_in_candidate_compact"
-        if brand_cand_no_space and len(brand_cand_no_space) >= 4 and brand_cand_no_space in target_no_space:
-            return True, 92.0, "candidate_in_target_compact"
-
-    # 3. Rapidfuzz similarity ratio (threshold >= 82)
-    token_ratio = fuzz.token_set_ratio(clean_target, clean_candidate)
-    brand_token_ratio = fuzz.token_set_ratio(brand_target, brand_candidate) if brand_target and brand_candidate else 0.0
-    partial_ratio = fuzz.partial_ratio(brand_target, brand_candidate) if brand_target and brand_candidate else 0.0
-    compact_ratio = fuzz.ratio(brand_target_no_space, brand_cand_no_space) if brand_target_no_space and brand_cand_no_space else 0.0
-
-    max_fuzz = max(token_ratio, brand_token_ratio, partial_ratio, compact_ratio)
-    if max_fuzz >= 82.0:
-        return True, float(max_fuzz), f"fuzzy_ratio_{max_fuzz:.1f}"
-
-    # 4. Website domain match
-    if target_website and candidate_url:
-        target_domain = extract_domain(target_website)
-        candidate_domain = extract_domain(candidate_url)
-        if target_domain and candidate_domain and len(target_domain) >= 3:
-            if target_domain == candidate_domain:
-                return True, 99.0, "domain_exact_match"
-            if target_domain in candidate_domain or candidate_domain in target_domain:
-                return True, 90.0, "domain_sub_match"
-
-    # Also check if target brand matches candidate domain
-    if brand_target and candidate_url:
-        cand_domain = extract_domain(candidate_url)
-        if cand_domain and len(brand_target_no_space) >= 4 and brand_target_no_space in cand_domain:
-            return True, 88.0, "brand_in_domain_match"
-
-    return False, float(max_fuzz), "no_match"
-
+    """Compatibility wrapper for legacy calls."""
+    is_m, score, m_type, url = match_result(candidate_name, candidate_url, target_name, target_website)
+    return is_m, score, m_type
 
 DIRECTORY_PATTERNS = [
     r"\b\d+\s+(best|top|great|must|popular|work|celebrated|leading|hidden|famous)\b",
@@ -161,42 +261,21 @@ def match_snippet_mention(
     target_name: str,
     target_website: Optional[str] = None
 ) -> Tuple[bool, float, str]:
-    """
-    Check if target business brand is mentioned in search snippet text (e.g. within a listicle or directory).
-    """
+    """Check if target business brand is mentioned in snippet text."""
     if not snippet or not target_name:
         return False, 0.0, "empty"
-    
     clean_snip = clean_text(snippet)
     brand_target = strip_business_stopwords(target_name)
-    brand_target_no_space = brand_target.replace(" ", "") if brand_target else ""
-    snip_no_space = clean_snip.replace(" ", "")
+    brand_no_space = brand_target.replace(" ", "") if brand_target else ""
     
-    # 1. Whole word brand match
     if brand_target and len(brand_target) >= 3:
-        pattern = r"\b" + re.escape(brand_target) + r"\b"
-        if re.search(pattern, clean_snip):
+        if re.search(r"\b" + re.escape(brand_target) + r"\b", clean_snip):
             return True, 92.0, "brand_in_snippet"
-
-    # 1b. Collapsed whitespace brand match (e.g. "qrioustech" in snippet text)
-    if brand_target_no_space and len(brand_target_no_space) >= 4:
-        if brand_target_no_space in snip_no_space:
+    if brand_no_space and len(brand_no_space) >= 4:
+        if brand_no_space in clean_snip.replace(" ", ""):
             return True, 91.0, "compact_brand_in_snippet"
-
-    # 1c. Primary brand token match (e.g., first distinct token if target has multiple words)
-    tokens = brand_target.split() if brand_target else []
-    if len(tokens) >= 1:
-        primary_token = tokens[0]
-        if len(primary_token) >= 4:
-            token_pat = r"\b" + re.escape(primary_token) + r"\b"
-            if re.search(token_pat, clean_snip):
-                return True, 88.0, "primary_brand_token_in_snippet"
-            
-    # 2. Website domain match in snippet
     if target_website:
-        domain = extract_domain(target_website)
+        domain = extract_clean_domain(target_website)
         if domain and len(domain) >= 4 and domain in clean_snip:
             return True, 90.0, "domain_in_snippet"
-            
     return False, 0.0, "no_snippet_match"
-

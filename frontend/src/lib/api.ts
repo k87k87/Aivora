@@ -1,14 +1,18 @@
 import {
-  BusinessInput,
+  BusinessProfile,
+  SiteAnalyzeResponse,
   PromptItem,
   CheckStatusResponse,
   RunHistoryItem,
   HealthResponse,
+  AuditMetadata,
+  AuditData,
+  AuditPage,
+  AuditAdvice,
+  AuditHistoryItem
 } from "./types";
 
 export function getApiBaseUrl(): string {
-  // When accessed via an external tunnel (e.g. ngrok) or remote device,
-  // use relative URLs so Next.js server proxies /api requests locally without CORS or Mixed Content blocks.
   if (
     typeof window !== "undefined" &&
     window.location.hostname !== "localhost" &&
@@ -65,28 +69,65 @@ export async function getHealth(): Promise<HealthResponse> {
   return fetchJson<HealthResponse>("/api/health");
 }
 
+export async function analyzeWebsite(url: string): Promise<SiteAnalyzeResponse> {
+  return fetchJson<SiteAnalyzeResponse>("/api/site/analyze", {
+    method: "POST",
+    body: JSON.stringify({ url }),
+  });
+}
+
 export async function generatePrompts(
-  business: BusinessInput,
-  count: number = 10
+  profile: BusinessProfile,
+  count: number = 35
 ): Promise<PromptItem[]> {
   const res = await fetchJson<{ prompts: PromptItem[] }>("/api/prompts/generate", {
     method: "POST",
-    body: JSON.stringify({ business, count }),
+    body: JSON.stringify({ profile, count }),
   });
   return res.prompts;
 }
 
 export async function startCheck(
-  business: BusinessInput,
+  website_url: string | null | undefined,
+  profile: BusinessProfile,
   prompts: PromptItem[],
   channels: string[],
-  bypass_cache: boolean = true
+  depth: "quick" | "deep" = "deep"
 ): Promise<string> {
   const res = await fetchJson<{ run_id: string }>("/api/checks/run", {
     method: "POST",
-    body: JSON.stringify({ business, prompts, channels, bypass_cache }),
+    body: JSON.stringify({
+      website_url: website_url || null,
+      profile,
+      prompts,
+      channels,
+      depth,
+      bypass_cache: true
+    }),
   });
   return res.run_id;
+}
+
+export async function getCheckStatus(runId: string): Promise<CheckStatusResponse> {
+  return fetchJson<CheckStatusResponse>(`/api/checks/${runId}`);
+}
+
+export const getCheck = getCheckStatus;
+
+export async function getRunHistory(): Promise<RunHistoryItem[]> {
+  return fetchJson<RunHistoryItem[]>("/api/runs");
+}
+
+export const getRuns = getRunHistory;
+
+export function exportCsvUrl(runId: string): string {
+  return `${getApiBaseUrl()}/api/runs/${runId}/export.csv`;
+}
+
+export async function deleteRun(runId: string): Promise<void> {
+  await fetchJson<{ status: string; run_id: string }>(`/api/runs/${runId}`, {
+    method: "DELETE",
+  });
 }
 
 export async function clearCache(): Promise<{ status: string; deleted_entries: number }> {
@@ -95,20 +136,58 @@ export async function clearCache(): Promise<{ status: string; deleted_entries: n
   });
 }
 
-export async function getCheck(run_id: string): Promise<CheckStatusResponse> {
-  return fetchJson<CheckStatusResponse>(`/api/checks/${run_id}`);
+// --- Audit API Endpoints ---
+
+export async function getAuditMetadata(): Promise<AuditMetadata> {
+  return fetchJson<AuditMetadata>("/api/audits/meta");
 }
 
-export async function getRuns(): Promise<RunHistoryItem[]> {
-  return fetchJson<RunHistoryItem[]>("/api/runs");
-}
-
-export function exportCsvUrl(run_id: string): string {
-  return `${getApiBaseUrl()}/api/runs/${run_id}/export.csv`;
-}
-
-export async function deleteRun(run_id: string): Promise<void> {
-  await fetchJson<{ status: string; run_id: string }>(`/api/runs/${run_id}`, {
-    method: "DELETE",
+export async function createAudit(payload: {
+  run_id?: string | null;
+  website_url?: string | null;
+  profile: BusinessProfile;
+  mode: "website" | "presence";
+  parent_audit_id?: string | null;
+}): Promise<{ audit_id: string; mode: string; status: string; message: string }> {
+  return fetchJson("/api/audits", {
+    method: "POST",
+    body: JSON.stringify(payload),
   });
+}
+
+export async function getAudit(auditId: string): Promise<AuditData> {
+  return fetchJson<AuditData>(`/api/audits/${auditId}`);
+}
+
+export async function getAuditByRun(runId: string): Promise<{ id: string; status: string; mode: string } | null> {
+  try {
+    return await fetchJson<{ id: string; status: string; mode: string }>(`/api/audits/by-run/${runId}`);
+  } catch {
+    return null;
+  }
+}
+
+export async function getAuditPages(auditId: string): Promise<{ audit_id: string; pages: AuditPage[]; total: number }> {
+  return fetchJson<{ audit_id: string; pages: AuditPage[]; total: number }>(`/api/audits/${auditId}/pages`);
+}
+
+export async function rescanAudit(auditId: string): Promise<{ audit_id: string }> {
+  return fetchJson<{ audit_id: string }>(`/api/audits/${auditId}/rescan`, {
+    method: "POST",
+  });
+}
+
+export async function compareAudits(auditId: string, otherId: string): Promise<any> {
+  return fetchJson<any>(`/api/audits/${auditId}/compare/${otherId}`);
+}
+
+export async function retryAuditAdvice(auditId: string): Promise<{ audit_id: string; advice: AuditAdvice }> {
+  return fetchJson<{ audit_id: string; advice: AuditAdvice }>(`/api/audits/${auditId}/advice/retry`, {
+    method: "POST",
+  });
+}
+
+export async function getAuditHistory(domain?: string): Promise<AuditHistoryItem[]> {
+  const query = domain ? `?domain=${encodeURIComponent(domain)}` : "";
+  return fetchJson<AuditHistoryItem[]>(`/api/audits${query}`);
 }
