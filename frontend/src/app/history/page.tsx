@@ -12,13 +12,14 @@ import {
   Layers,
   ArrowRight,
   Download,
+  FileText,
   AlertCircle,
   RefreshCw,
   Trash2,
   Loader2,
   X,
 } from "lucide-react";
-import { getRuns, exportCsvUrl, deleteRun } from "@/lib/api";
+import { getRuns, exportCsvUrl, exportPdfUrl, deleteRun } from "@/lib/api";
 import { RunHistoryItem } from "@/lib/types";
 import ScoreRing from "@/components/ScoreRing";
 import { toast } from "sonner";
@@ -243,13 +244,13 @@ export default function HistoryPage() {
 
                 <div className="flex items-center gap-2">
                   <a
-                    href={exportCsvUrl(run.run_id)}
+                    href={exportPdfUrl(run.run_id)}
                     download
                     onClick={(e) => e.stopPropagation()}
                     className="p-2.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-slate-300 hover:text-white transition-all"
-                    title="Download CSV"
+                    title="Download Full Report (PDF)"
                   >
-                    <Download className="w-4 h-4 text-cyan-400" />
+                    <Download className="w-4 h-4 text-rose-400" />
                   </a>
 
                   <button

@@ -50,6 +50,7 @@ import {
 } from "@/lib/types";
 import {
   exportCsvUrl,
+  exportPdfUrl,
   getAuditByRun,
   getAudit,
   getAuditPages,
@@ -537,14 +538,15 @@ export default function StepResults({ checkData, onRunAgain, onRescanLive }: Ste
         </div>
 
         {/* Action Buttons */}
-        <div className="flex items-center gap-3 flex-wrap">
+        <div className="flex items-center gap-3 flex-wrap justify-end">
           <a
-            href={exportCsvUrl(checkData.run_id)}
+            href={exportPdfUrl(checkData.run_id)}
             download
-            className="px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-xs sm:text-sm font-semibold text-white transition-all flex items-center gap-2 shadow-sm cursor-pointer"
+            className="px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-xs sm:text-sm font-semibold text-white transition-all flex items-center gap-2 shadow-sm cursor-pointer hover:border-rose-500/40"
+            title="Download Full Visibility & Technical Audit Report (PDF)"
           >
-            <Download className="w-4 h-4 text-cyan-400" />
-            <span>Download CSV</span>
+            <Download className="w-4 h-4 text-rose-400" />
+            <span>Download PDF</span>
           </a>
 
           {onRescanLive && (
@@ -556,14 +558,6 @@ export default function StepResults({ checkData, onRunAgain, onRescanLive }: Ste
               <span>Re-Scan Audit</span>
             </button>
           )}
-
-          <button
-            onClick={onRunAgain}
-            className="px-4 py-2.5 rounded-xl font-heading font-semibold text-xs sm:text-sm text-slate-300 hover:text-white bg-white/5 hover:bg-white/10 border border-white/10 transition-all flex items-center gap-2 cursor-pointer"
-          >
-            <RotateCcw className="w-4 h-4" />
-            <span>New Check</span>
-          </button>
         </div>
       </div>
 
@@ -666,11 +660,10 @@ export default function StepResults({ checkData, onRunAgain, onRescanLive }: Ste
                       setSelectedCategory(isSelected ? "all" : cat.category);
                       setActiveMainTab("findings");
                     }}
-                    className={`p-3.5 sm:p-4 rounded-xl border text-left transition-all relative overflow-hidden cursor-pointer flex flex-col justify-between ${
-                      isSelected
-                        ? "bg-cyan-500/15 border-cyan-500/60 shadow-lg shadow-cyan-500/20"
-                        : "glass-card hover:border-white/20"
-                    }`}
+                    className={`p-3.5 sm:p-4 rounded-xl border text-left transition-all relative overflow-hidden cursor-pointer flex flex-col justify-between ${isSelected
+                      ? "bg-cyan-500/15 border-cyan-500/60 shadow-lg shadow-cyan-500/20"
+                      : "glass-card hover:border-white/20"
+                      }`}
                   >
                     <div className="w-full">
                       <div className="flex items-start justify-between gap-1.5 mb-2.5">
@@ -683,13 +676,12 @@ export default function StepResults({ checkData, onRunAgain, onRescanLive }: Ste
                           </span>
                         </div>
                         <span
-                          className={`text-xs font-bold font-mono px-1.5 py-0.5 rounded flex-shrink-0 mt-0.5 ${
-                            cat.score >= 70
-                              ? "text-emerald-300 bg-emerald-500/15 border border-emerald-500/30"
-                              : cat.score >= 40
+                          className={`text-xs font-bold font-mono px-1.5 py-0.5 rounded flex-shrink-0 mt-0.5 ${cat.score >= 70
+                            ? "text-emerald-300 bg-emerald-500/15 border border-emerald-500/30"
+                            : cat.score >= 40
                               ? "text-amber-300 bg-amber-500/15 border border-amber-500/30"
                               : "text-rose-300 bg-rose-500/15 border border-rose-500/30"
-                          }`}
+                            }`}
                         >
                           {cat.score}
                         </span>
@@ -698,13 +690,12 @@ export default function StepResults({ checkData, onRunAgain, onRescanLive }: Ste
                       {/* Mini score bar */}
                       <div className="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden mb-2.5">
                         <div
-                          className={`h-full rounded-full transition-all duration-500 ${
-                            cat.score >= 70
-                              ? "bg-emerald-400"
-                              : cat.score >= 40
+                          className={`h-full rounded-full transition-all duration-500 ${cat.score >= 70
+                            ? "bg-emerald-400"
+                            : cat.score >= 40
                               ? "bg-amber-400"
                               : "bg-rose-400"
-                          }`}
+                            }`}
                           style={{ width: `${Math.max(cat.score, 4)}%` }}
                         />
                       </div>
@@ -730,20 +721,18 @@ export default function StepResults({ checkData, onRunAgain, onRescanLive }: Ste
       <div className="grid grid-cols-2 md:grid-cols-5 gap-2 glass-panel p-1.5 rounded-2xl border border-white/10">
         <button
           onClick={() => setActiveMainTab("rankings")}
-          className={`py-3 px-3 sm:px-4 rounded-xl font-heading font-semibold text-xs sm:text-sm flex items-center justify-center gap-2 transition-all cursor-pointer whitespace-nowrap ${
-            activeMainTab === "rankings"
-              ? "bg-gradient-to-r from-indigo-500/25 via-cyan-500/20 to-cyan-500/25 border border-cyan-500/50 text-white shadow-lg shadow-cyan-500/15"
-              : "text-slate-400 hover:text-white hover:bg-white/5 border border-transparent"
-          }`}
+          className={`py-3 px-3 sm:px-4 rounded-xl font-heading font-semibold text-xs sm:text-sm flex items-center justify-center gap-2 transition-all cursor-pointer whitespace-nowrap ${activeMainTab === "rankings"
+            ? "bg-gradient-to-r from-indigo-500/25 via-cyan-500/20 to-cyan-500/25 border border-cyan-500/50 text-white shadow-lg shadow-cyan-500/15"
+            : "text-slate-400 hover:text-white hover:bg-white/5 border border-transparent"
+            }`}
         >
           <Target className={`w-4 h-4 flex-shrink-0 ${activeMainTab === "rankings" ? "text-cyan-400" : "text-slate-400"}`} />
           <span className="truncate">Visibility &amp; Prompts</span>
           <span
-            className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold flex-shrink-0 ${
-              activeMainTab === "rankings"
-                ? "bg-cyan-500/30 text-cyan-200 border border-cyan-400/40"
-                : "bg-white/10 text-slate-300"
-            }`}
+            className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold flex-shrink-0 ${activeMainTab === "rankings"
+              ? "bg-cyan-500/30 text-cyan-200 border border-cyan-400/40"
+              : "bg-white/10 text-slate-300"
+              }`}
           >
             {totalPromptsCount}
           </span>
@@ -751,21 +740,19 @@ export default function StepResults({ checkData, onRunAgain, onRescanLive }: Ste
 
         <button
           onClick={() => setActiveMainTab("priorities")}
-          className={`py-3 px-3 sm:px-4 rounded-xl font-heading font-semibold text-xs sm:text-sm flex items-center justify-center gap-2 transition-all cursor-pointer whitespace-nowrap ${
-            activeMainTab === "priorities"
-              ? "bg-gradient-to-r from-indigo-500/25 via-cyan-500/20 to-cyan-500/25 border border-cyan-500/50 text-white shadow-lg shadow-cyan-500/15"
-              : "text-slate-400 hover:text-white hover:bg-white/5 border border-transparent"
-          }`}
+          className={`py-3 px-3 sm:px-4 rounded-xl font-heading font-semibold text-xs sm:text-sm flex items-center justify-center gap-2 transition-all cursor-pointer whitespace-nowrap ${activeMainTab === "priorities"
+            ? "bg-gradient-to-r from-indigo-500/25 via-cyan-500/20 to-cyan-500/25 border border-cyan-500/50 text-white shadow-lg shadow-cyan-500/15"
+            : "text-slate-400 hover:text-white hover:bg-white/5 border border-transparent"
+            }`}
         >
           <Sparkles className={`w-4 h-4 flex-shrink-0 ${activeMainTab === "priorities" ? "text-cyan-400" : "text-slate-400"}`} />
           <span className="truncate">Action Plan &amp; Priorities</span>
           {auditData?.advice?.priorities && (
             <span
-              className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold flex-shrink-0 ${
-                activeMainTab === "priorities"
-                  ? "bg-cyan-500/30 text-cyan-200 border border-cyan-400/40"
-                  : "bg-white/10 text-slate-300"
-              }`}
+              className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold flex-shrink-0 ${activeMainTab === "priorities"
+                ? "bg-cyan-500/30 text-cyan-200 border border-cyan-400/40"
+                : "bg-white/10 text-slate-300"
+                }`}
             >
               {auditData.advice.priorities.length}
             </span>
@@ -774,20 +761,18 @@ export default function StepResults({ checkData, onRunAgain, onRescanLive }: Ste
 
         <button
           onClick={() => setActiveMainTab("findings")}
-          className={`py-3 px-3 sm:px-4 rounded-xl font-heading font-semibold text-xs sm:text-sm flex items-center justify-center gap-2 transition-all cursor-pointer whitespace-nowrap ${
-            activeMainTab === "findings"
-              ? "bg-gradient-to-r from-indigo-500/25 via-cyan-500/20 to-cyan-500/25 border border-cyan-500/50 text-white shadow-lg shadow-cyan-500/15"
-              : "text-slate-400 hover:text-white hover:bg-white/5 border border-transparent"
-          }`}
+          className={`py-3 px-3 sm:px-4 rounded-xl font-heading font-semibold text-xs sm:text-sm flex items-center justify-center gap-2 transition-all cursor-pointer whitespace-nowrap ${activeMainTab === "findings"
+            ? "bg-gradient-to-r from-indigo-500/25 via-cyan-500/20 to-cyan-500/25 border border-cyan-500/50 text-white shadow-lg shadow-cyan-500/15"
+            : "text-slate-400 hover:text-white hover:bg-white/5 border border-transparent"
+            }`}
         >
           <Shield className={`w-4 h-4 flex-shrink-0 ${activeMainTab === "findings" ? "text-indigo-400" : "text-slate-400"}`} />
           <span className="truncate">Audit Explorer</span>
           <span
-            className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold flex-shrink-0 ${
-              activeMainTab === "findings"
-                ? "bg-indigo-500/30 text-indigo-200 border border-indigo-400/40"
-                : "bg-white/10 text-slate-300"
-            }`}
+            className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold flex-shrink-0 ${activeMainTab === "findings"
+              ? "bg-indigo-500/30 text-indigo-200 border border-indigo-400/40"
+              : "bg-white/10 text-slate-300"
+              }`}
           >
             {auditData?.findings?.length || 52}
           </span>
@@ -795,21 +780,19 @@ export default function StepResults({ checkData, onRunAgain, onRescanLive }: Ste
 
         <button
           onClick={() => setActiveMainTab("gaps")}
-          className={`py-3 px-3 sm:px-4 rounded-xl font-heading font-semibold text-xs sm:text-sm flex items-center justify-center gap-2 transition-all cursor-pointer whitespace-nowrap ${
-            activeMainTab === "gaps"
-              ? "bg-gradient-to-r from-indigo-500/25 via-cyan-500/20 to-cyan-500/25 border border-cyan-500/50 text-white shadow-lg shadow-cyan-500/15"
-              : "text-slate-400 hover:text-white hover:bg-white/5 border border-transparent"
-          }`}
+          className={`py-3 px-3 sm:px-4 rounded-xl font-heading font-semibold text-xs sm:text-sm flex items-center justify-center gap-2 transition-all cursor-pointer whitespace-nowrap ${activeMainTab === "gaps"
+            ? "bg-gradient-to-r from-indigo-500/25 via-cyan-500/20 to-cyan-500/25 border border-cyan-500/50 text-white shadow-lg shadow-cyan-500/15"
+            : "text-slate-400 hover:text-white hover:bg-white/5 border border-transparent"
+            }`}
         >
           <FileText className={`w-4 h-4 flex-shrink-0 ${activeMainTab === "gaps" ? "text-amber-400" : "text-slate-400"}`} />
           <span className="truncate">Search Query Gaps</span>
           {auditData?.gaps && auditData.gaps.length > 0 && (
             <span
-              className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold flex-shrink-0 ${
-                activeMainTab === "gaps"
-                  ? "bg-amber-500/30 text-amber-200 border border-amber-400/40"
-                  : "bg-white/10 text-slate-300"
-              }`}
+              className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold flex-shrink-0 ${activeMainTab === "gaps"
+                ? "bg-amber-500/30 text-amber-200 border border-amber-400/40"
+                : "bg-white/10 text-slate-300"
+                }`}
             >
               {auditData.gaps.length}
             </span>
@@ -818,21 +801,19 @@ export default function StepResults({ checkData, onRunAgain, onRescanLive }: Ste
 
         <button
           onClick={() => setActiveMainTab("pages")}
-          className={`py-3 px-3 sm:px-4 rounded-xl font-heading font-semibold text-xs sm:text-sm flex items-center justify-center gap-2 transition-all cursor-pointer whitespace-nowrap col-span-2 md:col-span-1 ${
-            activeMainTab === "pages"
-              ? "bg-gradient-to-r from-indigo-500/25 via-cyan-500/20 to-cyan-500/25 border border-cyan-500/50 text-white shadow-lg shadow-cyan-500/15"
-              : "text-slate-400 hover:text-white hover:bg-white/5 border border-transparent"
-          }`}
+          className={`py-3 px-3 sm:px-4 rounded-xl font-heading font-semibold text-xs sm:text-sm flex items-center justify-center gap-2 transition-all cursor-pointer whitespace-nowrap col-span-2 md:col-span-1 ${activeMainTab === "pages"
+            ? "bg-gradient-to-r from-indigo-500/25 via-cyan-500/20 to-cyan-500/25 border border-cyan-500/50 text-white shadow-lg shadow-cyan-500/15"
+            : "text-slate-400 hover:text-white hover:bg-white/5 border border-transparent"
+            }`}
         >
           <Globe className={`w-4 h-4 flex-shrink-0 ${activeMainTab === "pages" ? "text-emerald-400" : "text-slate-400"}`} />
           <span className="truncate">Crawled Pages</span>
           {crawledPages.length > 0 && (
             <span
-              className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold flex-shrink-0 ${
-                activeMainTab === "pages"
-                  ? "bg-emerald-500/30 text-emerald-200 border border-emerald-400/40"
-                  : "bg-white/10 text-slate-300"
-              }`}
+              className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold flex-shrink-0 ${activeMainTab === "pages"
+                ? "bg-emerald-500/30 text-emerald-200 border border-emerald-400/40"
+                : "bg-white/10 text-slate-300"
+                }`}
             >
               {crawledPages.length}
             </span>
@@ -864,27 +845,25 @@ export default function StepResults({ checkData, onRunAgain, onRescanLive }: Ste
               </div>
 
               {/* Filter controls */}
-              <div className="flex items-center gap-2 flex-wrap text-xs">
+              <div className="flex items-center gap-2 flex-wrap text-xs justify-end">
                 {/* Channel filter */}
                 <div className="flex items-center bg-slate-900/80 p-1 rounded-xl border border-white/10">
                   <button
                     onClick={() => setSelectedChannelFilter("all")}
-                    className={`px-2.5 py-1 rounded-lg transition-all flex items-center gap-1.5 ${
-                      selectedChannelFilter === "all"
-                        ? "bg-cyan-500/20 text-cyan-300 font-semibold"
-                        : "text-slate-400 hover:text-white"
-                    }`}
+                    className={`px-2.5 py-1 rounded-lg transition-all flex items-center gap-1.5 ${selectedChannelFilter === "all"
+                      ? "bg-cyan-500/20 text-cyan-300 font-semibold"
+                      : "text-slate-400 hover:text-white"
+                      }`}
                   >
                     <span>All Channels</span>
                     <span className="text-[10px] px-1.5 py-0.2 bg-white/10 rounded-full font-mono">{totalPromptsCount}</span>
                   </button>
                   <button
                     onClick={() => setSelectedChannelFilter("google")}
-                    className={`px-2.5 py-1 rounded-lg transition-all flex items-center gap-1.5 ${
-                      selectedChannelFilter === "google"
-                        ? "bg-emerald-500/20 text-emerald-300 font-semibold"
-                        : "text-slate-400 hover:text-white"
-                    }`}
+                    className={`px-2.5 py-1 rounded-lg transition-all flex items-center gap-1.5 ${selectedChannelFilter === "google"
+                      ? "bg-emerald-500/20 text-emerald-300 font-semibold"
+                      : "text-slate-400 hover:text-white"
+                      }`}
                   >
                     <Search className="w-3 h-3 text-emerald-400" />
                     <span>Google</span>
@@ -892,11 +871,10 @@ export default function StepResults({ checkData, onRunAgain, onRescanLive }: Ste
                   </button>
                   <button
                     onClick={() => setSelectedChannelFilter("ai_proxy")}
-                    className={`px-2.5 py-1 rounded-lg transition-all flex items-center gap-1.5 ${
-                      selectedChannelFilter === "ai_proxy"
-                        ? "bg-cyan-500/20 text-cyan-300 font-semibold"
-                        : "text-slate-400 hover:text-white"
-                    }`}
+                    className={`px-2.5 py-1 rounded-lg transition-all flex items-center gap-1.5 ${selectedChannelFilter === "ai_proxy"
+                      ? "bg-cyan-500/20 text-cyan-300 font-semibold"
+                      : "text-slate-400 hover:text-white"
+                      }`}
                   >
                     <Bot className="w-3 h-3 text-cyan-400" />
                     <span>AI Search</span>
@@ -908,11 +886,10 @@ export default function StepResults({ checkData, onRunAgain, onRescanLive }: Ste
                 <div className="flex items-center bg-slate-900/80 p-1 rounded-xl border border-white/10">
                   <button
                     onClick={() => setStatusFilter("all")}
-                    className={`px-2.5 py-1 rounded-lg transition-all flex items-center gap-1.5 ${
-                      statusFilter === "all"
-                        ? "bg-white/15 text-white font-semibold"
-                        : "text-slate-400 hover:text-white"
-                    }`}
+                    className={`px-2.5 py-1 rounded-lg transition-all flex items-center gap-1.5 ${statusFilter === "all"
+                      ? "bg-white/15 text-white font-semibold"
+                      : "text-slate-400 hover:text-white"
+                      }`}
                   >
                     <span>All</span>
                     <span className="text-[10px] px-1.5 py-0.2 bg-white/10 rounded-full font-mono">
@@ -921,11 +898,10 @@ export default function StepResults({ checkData, onRunAgain, onRescanLive }: Ste
                   </button>
                   <button
                     onClick={() => setStatusFilter("found")}
-                    className={`px-2.5 py-1 rounded-lg transition-all flex items-center gap-1.5 ${
-                      statusFilter === "found"
-                        ? "bg-emerald-500/20 text-emerald-300 font-semibold"
-                        : "text-slate-400 hover:text-white"
-                    }`}
+                    className={`px-2.5 py-1 rounded-lg transition-all flex items-center gap-1.5 ${statusFilter === "found"
+                      ? "bg-emerald-500/20 text-emerald-300 font-semibold"
+                      : "text-slate-400 hover:text-white"
+                      }`}
                   >
                     <span>Found</span>
                     <span className="text-[10px] px-1.5 py-0.2 bg-emerald-500/20 text-emerald-300 rounded-full font-mono">
@@ -934,11 +910,10 @@ export default function StepResults({ checkData, onRunAgain, onRescanLive }: Ste
                   </button>
                   <button
                     onClick={() => setStatusFilter("not_found")}
-                    className={`px-2.5 py-1 rounded-lg transition-all flex items-center gap-1.5 ${
-                      statusFilter === "not_found"
-                        ? "bg-rose-500/20 text-rose-300 font-semibold"
-                        : "text-slate-400 hover:text-white"
-                    }`}
+                    className={`px-2.5 py-1 rounded-lg transition-all flex items-center gap-1.5 ${statusFilter === "not_found"
+                      ? "bg-rose-500/20 text-rose-300 font-semibold"
+                      : "text-slate-400 hover:text-white"
+                      }`}
                   >
                     <span>Not in Top 50</span>
                     <span className="text-[10px] px-1.5 py-0.2 bg-rose-500/20 text-rose-300 rounded-full font-mono">
@@ -995,9 +970,8 @@ export default function StepResults({ checkData, onRunAgain, onRescanLive }: Ste
                           <Fragment key={rowKey}>
                             <tr
                               onClick={() => toggleRow(rowKey)}
-                              className={`hover:bg-white/[0.04] transition-colors cursor-pointer select-none ${
-                                isExpanded ? "bg-white/[0.04]" : ""
-                              }`}
+                              className={`hover:bg-white/[0.04] transition-colors cursor-pointer select-none ${isExpanded ? "bg-white/[0.04]" : ""
+                                }`}
                             >
                               {/* Search Prompt + Index */}
                               <td className="py-3.5 px-4 font-medium text-slate-200 max-w-xs sm:max-w-sm">
@@ -1031,19 +1005,18 @@ export default function StepResults({ checkData, onRunAgain, onRescanLive }: Ste
                               {/* On-Site Content Status (Prompt-Wise Diagnosis Badge) */}
                               <td className="py-3.5 px-3 whitespace-nowrap">
                                 <span
-                                  className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold border uppercase tracking-wider ${
-                                    promptGap.coverage === "missing"
-                                      ? "bg-rose-500/15 text-rose-300 border-rose-500/30"
-                                      : promptGap.coverage === "weak"
+                                  className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold border uppercase tracking-wider ${promptGap.coverage === "missing"
+                                    ? "bg-rose-500/15 text-rose-300 border-rose-500/30"
+                                    : promptGap.coverage === "weak"
                                       ? "bg-amber-500/15 text-amber-300 border-amber-500/30"
                                       : "bg-emerald-500/15 text-emerald-300 border-emerald-500/30"
-                                  }`}
+                                    }`}
                                 >
                                   {promptGap.coverage === "missing"
                                     ? "Missing on Site"
                                     : promptGap.coverage === "weak"
-                                    ? "Weak Coverage"
-                                    : "Covered on Site"}
+                                      ? "Weak Coverage"
+                                      : "Covered on Site"}
                                 </span>
                               </td>
 
@@ -1250,13 +1223,12 @@ export default function StepResults({ checkData, onRunAgain, onRescanLive }: Ste
                                           <div className="flex items-center gap-2">
                                             <span className="text-[10px] text-slate-400">On-Site Coverage:</span>
                                             <span
-                                              className={`px-2 py-0.5 rounded text-[10px] font-bold border uppercase tracking-wider ${
-                                                promptGap.coverage === "missing"
-                                                  ? "bg-rose-500/20 text-rose-300 border-rose-500/30"
-                                                  : promptGap.coverage === "weak"
+                                              className={`px-2 py-0.5 rounded text-[10px] font-bold border uppercase tracking-wider ${promptGap.coverage === "missing"
+                                                ? "bg-rose-500/20 text-rose-300 border-rose-500/30"
+                                                : promptGap.coverage === "weak"
                                                   ? "bg-amber-500/20 text-amber-300 border-amber-500/30"
                                                   : "bg-emerald-500/20 text-emerald-300 border-emerald-500/30"
-                                              }`}
+                                                }`}
                                             >
                                               {promptGap.coverage}
                                             </span>
@@ -1349,9 +1321,8 @@ export default function StepResults({ checkData, onRunAgain, onRescanLive }: Ste
                           <Fragment key={rowKey}>
                             <tr
                               onClick={() => toggleRow(rowKey)}
-                              className={`hover:bg-white/[0.04] transition-colors cursor-pointer select-none ${
-                                isExpanded ? "bg-white/[0.04]" : ""
-                              }`}
+                              className={`hover:bg-white/[0.04] transition-colors cursor-pointer select-none ${isExpanded ? "bg-white/[0.04]" : ""
+                                }`}
                             >
                               <td className="py-3.5 px-4 font-medium text-slate-200 max-w-xs">
                                 <div className="flex items-start gap-2.5">
@@ -1386,19 +1357,18 @@ export default function StepResults({ checkData, onRunAgain, onRescanLive }: Ste
 
                               <td className="py-3.5 px-3 whitespace-nowrap">
                                 <span
-                                  className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold border uppercase tracking-wider ${
-                                    promptGap.coverage === "missing"
-                                      ? "bg-rose-500/15 text-rose-300 border-rose-500/30"
-                                      : promptGap.coverage === "weak"
+                                  className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold border uppercase tracking-wider ${promptGap.coverage === "missing"
+                                    ? "bg-rose-500/15 text-rose-300 border-rose-500/30"
+                                    : promptGap.coverage === "weak"
                                       ? "bg-amber-500/15 text-amber-300 border-amber-500/30"
                                       : "bg-emerald-500/15 text-emerald-300 border-emerald-500/30"
-                                  }`}
+                                    }`}
                                 >
                                   {promptGap.coverage === "missing"
                                     ? "Missing on Site"
                                     : promptGap.coverage === "weak"
-                                    ? "Weak Coverage"
-                                    : "Covered on Site"}
+                                      ? "Weak Coverage"
+                                      : "Covered on Site"}
                                 </span>
                               </td>
 
@@ -1534,13 +1504,12 @@ export default function StepResults({ checkData, onRunAgain, onRescanLive }: Ste
                           <div className="flex items-center gap-2">
                             {item.likely_impact && (
                               <span
-                                className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-semibold border ${
-                                  item.likely_impact.toLowerCase().includes("high")
-                                    ? "bg-cyan-500/10 border-cyan-500/30 text-cyan-300"
-                                    : item.likely_impact.toLowerCase().includes("medium")
+                                className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-semibold border ${item.likely_impact.toLowerCase().includes("high")
+                                  ? "bg-cyan-500/10 border-cyan-500/30 text-cyan-300"
+                                  : item.likely_impact.toLowerCase().includes("medium")
                                     ? "bg-indigo-500/10 border-indigo-500/30 text-indigo-300"
                                     : "bg-emerald-500/10 border-emerald-500/30 text-emerald-300"
-                                }`}
+                                  }`}
                               >
                                 <Zap className="w-3 h-3" />
                                 <span>{item.likely_impact}</span>
@@ -1722,19 +1691,19 @@ export default function StepResults({ checkData, onRunAgain, onRescanLive }: Ste
                 selectedStatus !== "all" ||
                 selectedAffects !== "all" ||
                 findingsSearch) && (
-                <button
-                  onClick={() => {
-                    setSelectedCategory("all");
-                    setSelectedSeverity("all");
-                    setSelectedStatus("all");
-                    setSelectedAffects("all");
-                    setFindingsSearch("");
-                  }}
-                  className="text-cyan-400 hover:underline"
-                >
-                  Reset filters
-                </button>
-              )}
+                  <button
+                    onClick={() => {
+                      setSelectedCategory("all");
+                      setSelectedSeverity("all");
+                      setSelectedStatus("all");
+                      setSelectedAffects("all");
+                      setFindingsSearch("");
+                    }}
+                    className="text-cyan-400 hover:underline"
+                  >
+                    Reset filters
+                  </button>
+                )}
             </div>
           </div>
 
@@ -1894,11 +1863,10 @@ export default function StepResults({ checkData, onRunAgain, onRescanLive }: Ste
                         </div>
                       </div>
                       <span
-                        className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider border self-start sm:self-auto ${
-                          isMissing
-                            ? "bg-rose-500/15 text-rose-300 border-rose-500/30"
-                            : "bg-amber-500/15 text-amber-300 border-amber-500/30"
-                        }`}
+                        className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider border self-start sm:self-auto ${isMissing
+                          ? "bg-rose-500/15 text-rose-300 border-rose-500/30"
+                          : "bg-amber-500/15 text-amber-300 border-amber-500/30"
+                          }`}
                       >
                         {gap.coverage}
                       </span>
@@ -2007,11 +1975,10 @@ export default function StepResults({ checkData, onRunAgain, onRescanLive }: Ste
                         </td>
                         <td className="py-3 px-3 whitespace-nowrap">
                           <span
-                            className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold ${
-                              page.status === 200
-                                ? "bg-emerald-500/15 text-emerald-300 border border-emerald-500/30"
-                                : "bg-rose-500/15 text-rose-300 border border-rose-500/30"
-                            }`}
+                            className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold ${page.status === 200
+                              ? "bg-emerald-500/15 text-emerald-300 border border-emerald-500/30"
+                              : "bg-rose-500/15 text-rose-300 border border-rose-500/30"
+                              }`}
                           >
                             {page.status || "Skipped"}
                           </span>
@@ -2024,11 +1991,10 @@ export default function StepResults({ checkData, onRunAgain, onRescanLive }: Ste
                         </td>
                         <td className="py-3 px-3 text-right">
                           <span
-                            className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold ${
-                              page.issue_count > 0
-                                ? "bg-amber-500/15 text-amber-300 border border-amber-500/30"
-                                : "bg-emerald-500/10 text-emerald-400"
-                            }`}
+                            className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold ${page.issue_count > 0
+                              ? "bg-amber-500/15 text-amber-300 border border-amber-500/30"
+                              : "bg-emerald-500/10 text-emerald-400"
+                              }`}
                           >
                             {page.issue_count}
                           </span>

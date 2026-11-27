@@ -124,6 +124,10 @@ export function exportCsvUrl(runId: string): string {
   return `${getApiBaseUrl()}/api/runs/${runId}/export.csv`;
 }
 
+export function exportPdfUrl(runId: string): string {
+  return `${getApiBaseUrl()}/api/runs/${runId}/export.pdf`;
+}
+
 export async function deleteRun(runId: string): Promise<void> {
   await fetchJson<{ status: string; run_id: string }>(`/api/runs/${runId}`, {
     method: "DELETE",

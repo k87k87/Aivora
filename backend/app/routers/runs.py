@@ -1,10 +1,12 @@
 import io
 import csv
+import logging
 from typing import List
 from fastapi import APIRouter, HTTPException, Response
 from app.models import RunHistoryItem
 from app.db import get_all_runs, get_run, delete_run, clear_cache
 
+logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/runs", tags=["Runs"])
 
 @router.post("/cache/clear")
@@ -23,6 +25,27 @@ async def delete_run_endpoint(run_id: str):
     if not success:
         raise HTTPException(status_code=404, detail="Run not found.")
     return {"status": "deleted", "run_id": run_id}
+
+@router.get("/{run_id}/export.pdf")
+async def export_run_pdf(run_id: str):
+    run_data = get_run(run_id)
+    if not run_data:
+        raise HTTPException(status_code=404, detail="Run not found.")
+
+    from app.services.pdf_generator import generate_pdf_report
+    pdf_bytes = generate_pdf_report(run_data)
+
+    business = run_data.get("business", {}) or {}
+    profile = run_data.get("profile", {}) or {}
+    biz_name = profile.get("business_name") or business.get("name") or "report"
+    safe_name = "".join(c for c in biz_name if c.isalnum() or c in ("-", "_")).strip() or "audit"
+    filename = f"{safe_name}_visibility_audit_{run_id[:8]}.pdf"
+
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'}
+    )
 
 @router.get("/{run_id}/export.csv")
 async def export_run_csv(run_id: str):
@@ -91,6 +114,32 @@ async def export_run_csv(run_id: str):
     return Response(
         content=csv_content,
         media_type="text/csv",
+        headers={
+            "Content-Disposition": f"attachment; filename={filename}",
+            "Access-Control-Expose-Headers": "Content-Disposition"
+        }
+    )
+
+@router.get("/{run_id}/export.pdf")
+async def export_run_pdf(run_id: str):
+    run_data = get_run(run_id)
+    if not run_data:
+        raise HTTPException(status_code=404, detail="Run not found.")
+
+    from app.services.pdf_generator import generate_pdf_report
+    try:
+        pdf_bytes = generate_pdf_report(run_data)
+    except Exception as e:
+        logger.error(f"Failed to generate PDF report for run {run_id}: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=f"Failed to generate PDF report: {e}")
+
+    biz_name = (run_data.get("profile", {}) or {}).get("business_name") or (run_data.get("business", {}) or {}).get("name") or "business"
+    safe_name = "".join(c for c in biz_name.lower().replace(" ", "_") if c.isalnum() or c == "_")[:24]
+    filename = f"{safe_name}_ai_visibility_audit_report_{run_id[:8]}.pdf"
+
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
         headers={
             "Content-Disposition": f"attachment; filename={filename}",
             "Access-Control-Expose-Headers": "Content-Disposition"
