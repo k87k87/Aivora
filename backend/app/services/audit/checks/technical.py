@@ -1,5 +1,4 @@
 from typing import Dict, Any, List
-from app.config_audit import audit_config
 
 class BaseCheck:
     id: str = ""

@@ -126,11 +126,13 @@ async def execute_check_run_task(
         # Compute summary
         summary = calculate_scoring_summary(all_results, channels)
 
-        # Await concurrent audit pipeline so both finish together in 1 unified result
+        # Await concurrent audit pipeline with a safe timeout so checks never hang
         if audit_task:
             try:
-                logger.info(f"Awaiting concurrent audit completion for run {run_id}...")
-                await audit_task
+                logger.info(f"Awaiting concurrent audit completion for run {run_id} (max 20s)...")
+                await asyncio.wait_for(audit_task, timeout=20.0)
+            except asyncio.TimeoutError:
+                logger.warning(f"Audit pipeline still processing after 20s for run {run_id}; completing check run so results are immediately accessible.")
             except Exception as e:
                 logger.error(f"Audit task error during check run {run_id}: {e}")
 

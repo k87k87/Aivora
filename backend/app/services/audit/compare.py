@@ -1,4 +1,4 @@
-from typing import Dict, Any, List, Optional
+from typing import Dict, Any
 
 def compare_audits(current_audit: Dict[str, Any], previous_audit: Dict[str, Any]) -> Dict[str, Any]:
     """

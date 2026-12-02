@@ -1,7 +1,7 @@
 import io
 import re
 import json
-from typing import Dict, Any, List, Optional
+from typing import Dict, Any, Optional
 from reportlab.lib.pagesizes import letter
 from reportlab.lib import colors
 from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
@@ -13,7 +13,6 @@ from reportlab.platypus import (
     Table,
     TableStyle,
     PageBreak,
-    KeepTogether,
     HRFlowable
 )
 from reportlab.pdfgen import canvas
@@ -217,8 +216,9 @@ def generate_pdf_report(run_data: Optional[Dict[str, Any]]) -> bytes:
         report_date = report_date.split("T")[0]
 
     visibility_score = summary.get("overall_visibility_score", 0)
-    audit_score = audit.get("scores", {}).get("overall", 70) if audit else 70
-    coverage_score = audit.get("scores", {}).get("coverage", 94) if audit else 94
+    scores_obj = audit.get("scores", {}) if audit else {}
+    audit_score_val = scores_obj.get("overall")
+    audit_score_str = f"{audit_score_val}%" if audit_score_val is not None else "N/A"
     avg_rank = summary.get("average_rank")
     avg_rank_str = f"#{avg_rank:.1f}" if avg_rank else "N/A"
     total_prompts = summary.get("total_prompts", len(results))
@@ -244,8 +244,7 @@ def generate_pdf_report(run_data: Optional[Dict[str, Any]]) -> bytes:
                 subtitle_style
             ),
             Paragraph(
-                f"<font color='#64748B'>Report Date: {report_date}</font><br/>"
-                f"<font color='#059669'><b>Coverage: {coverage_score}% evaluated</b></font>",
+                f"<font color='#64748B'>Report Date: {report_date}</font>",
                 ParagraphStyle("R2", parent=subtitle_style, alignment=2)
             )
         ]
@@ -281,7 +280,7 @@ def generate_pdf_report(run_data: Optional[Dict[str, Any]]) -> bytes:
 
     kpi_val_row = [
         make_val_p(f"{visibility_score}%", "#4F46E5"),
-        make_val_p(f"{audit_score}%", "#059669"),
+        make_val_p(audit_score_str, "#059669"),
         make_val_p(avg_rank_str, "#0891B2"),
         make_val_p(f"{g_score}%", "#D97706"),
         make_val_p(f"{ai_score}%", "#7C3AED"),

@@ -1,11 +1,9 @@
-import json
 import logging
 from typing import Dict, Any, List, Optional
 from app.channels.base import ChannelAdapter
 from app.services.serper import fetch_serper_page
-from app.services.matcher import match_result, is_directory_or_generic, extract_clean_domain, normalize_search_query
+from app.services.matcher import match_result, is_directory_or_generic, normalize_search_query
 from app.db import get_cache, set_cache
-from app.config import settings
 
 logger = logging.getLogger(__name__)
 
@@ -81,7 +79,7 @@ class GoogleSerperChannel(ChannelAdapter):
             if serper_res.get("error"):
                 error = serper_res["error"]
                 status_code = serper_res.get("status_code", 500)
-                if status_code in (401, 403, 429):
+                if status_code in (400, 401, 403, 429):
                     logger.warning(f"Serper halted on prompt '{prompt}' due to HTTP {status_code}: {error}")
                     break
 

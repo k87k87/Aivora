@@ -1,6 +1,5 @@
 import logging
 from typing import Dict, Any, List
-import httpx
 from app.config import settings
 from app.services.http_client import get_http_client
 from app.services.matcher import normalize_search_query

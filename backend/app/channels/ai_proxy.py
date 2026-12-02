@@ -1,4 +1,3 @@
-import json
 import logging
 from typing import Dict, Any, List, Optional
 from app.channels.base import ChannelAdapter
@@ -6,7 +5,6 @@ from app.services.tavily import search_tavily
 from app.services.gemini import synthesize_ai_search_results
 from app.services.matcher import match_result, extract_clean_domain, is_directory_or_generic, normalize_search_query
 from app.db import get_cache, set_cache
-from app.config import settings
 
 logger = logging.getLogger(__name__)
 

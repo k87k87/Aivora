@@ -10,6 +10,7 @@ import StepProfile from "@/components/StepProfile";
 import StepPrompts from "@/components/StepPrompts";
 import StepScanning from "@/components/StepScanning";
 import StepResults from "@/components/StepResults";
+import { AppShell } from "@/components/AppShell";
 import { useCheckPolling } from "@/hooks/useCheckPolling";
 import { generatePrompts, startCheck, getCheck } from "@/lib/api";
 import { BusinessProfile, PromptItem, CheckStatusResponse } from "@/lib/types";
@@ -38,6 +39,7 @@ function SearchParamLoader({
 export default function Home() {
   const [currentStep, setCurrentStep] = useState<1 | 2 | 3 | 4 | 5>(1);
   const [isLoadingPastRun, setIsLoadingPastRun] = useState(false);
+  const [isViewingPastRun, setIsViewingPastRun] = useState(false);
 
   // Step 1: Website & Analysis State
   const [websiteUrl, setWebsiteUrl] = useState<string>("");
@@ -72,6 +74,23 @@ export default function Home() {
       setCurrentStep(5);
     }
   );
+
+  // Auto-advance if queries are 100% complete for more than 12 seconds
+  useEffect(() => {
+    if (currentStep !== 4 || !pollingData) return;
+    const { done = 0, total = 1 } = pollingData.progress || {};
+    if (total > 0 && done >= total && pollingData.status !== "done") {
+      const timer = setTimeout(() => {
+        setFinalCheckData(pollingData);
+        if (isActivelyScanningRef.current) {
+          toast.success("Search scan finished! Loading results report...");
+          isActivelyScanningRef.current = false;
+        }
+        setCurrentStep(5);
+      }, 12000);
+      return () => clearTimeout(timer);
+    }
+  }, [currentStep, pollingData]);
 
   // Step 1 -> Step 2: Website Analyzed Callback
   const handleWebsiteAnalyzed = (
@@ -139,6 +158,7 @@ export default function Home() {
 
     try {
       isActivelyScanningRef.current = true;
+      setIsViewingPastRun(false);
       toast.loading("Initiating live search scan...", { id: "start-scan" });
       const runId = await startCheck(websiteUrl, profile, prompts, selectedChannels, depth);
       toast.dismiss("start-scan");
@@ -154,6 +174,7 @@ export default function Home() {
   // Load Past Scan from URL / History
   const handleLoadPastRun = async (runId: string) => {
     isActivelyScanningRef.current = false;
+    setIsViewingPastRun(true);
     toast.dismiss();
     setIsLoadingPastRun(true);
     try {
@@ -162,7 +183,6 @@ export default function Home() {
       if (data.profile) {
         setProfile(data.profile);
       } else if (data.business) {
-        // Fallback for legacy format
         setProfile({
           business_name: data.business.name || "",
           business_type: data.business.type || "",
@@ -203,6 +223,7 @@ export default function Home() {
   // Step 5: Run Again / Reset for New Check
   const handleRunAgain = () => {
     isActivelyScanningRef.current = false;
+    setIsViewingPastRun(false);
     toast.dismiss();
     setActiveRunId(null);
     setFinalCheckData(null);
@@ -217,150 +238,134 @@ export default function Home() {
     setCurrentStep(1);
   };
 
-  useEffect(() => {
-    const handleReset = () => {
-      handleRunAgain();
-    };
-    window.addEventListener("reset-new-check", handleReset);
-    return () => window.removeEventListener("reset-new-check", handleReset);
-  }, []);
+  const hasResultsData = Boolean(
+    finalCheckData ||
+    (pollingData?.progress?.total && pollingData.progress.done >= pollingData.progress.total)
+  );
 
-  const stepsList = [
-    { number: 1, label: "Your Website" },
-    { number: 2, label: "Business Profile" },
-    { number: 3, label: "Customer Prompts" },
-    { number: 4, label: "Scanning" },
-    { number: 5, label: "Results" },
-  ];
+  const canAccessStep = (step: 1 | 2 | 3 | 4 | 5): boolean => {
+    if (step === currentStep) return false;
+    if (step === 4) return false; // Step 4 (Scanning) is a transient progress state, never manual click destination
+    if (step === 1) return true;
+    if (step === 2) return Boolean(profile);
+    if (step === 3) return Boolean(profile && prompts.length > 0);
+    if (step === 5) return hasResultsData;
+    return false;
+  };
+
+  const handleStepClick = (step: 1 | 2 | 3 | 4 | 5) => {
+    if (step === currentStep) return;
+    if (step === 4) return; // Scanning is never a manual click destination
+    if (step === 1) {
+      setCurrentStep(1);
+      return;
+    }
+    if (step === 2 && profile) {
+      setCurrentStep(2);
+      return;
+    }
+    if (step === 3 && profile && prompts.length > 0) {
+      setCurrentStep(3);
+      return;
+    }
+    if (step === 5 && (finalCheckData || pollingData)) {
+      if (pollingData && !finalCheckData) setFinalCheckData(pollingData);
+      setCurrentStep(5);
+      return;
+    }
+  };
 
   return (
-    <div className="space-y-8">
+    <AppShell
+      currentStep={currentStep}
+      onStepClick={handleStepClick}
+      canAccessStep={canAccessStep}
+      isPastRun={isViewingPastRun}
+      onStartNewCheck={handleRunAgain}
+    >
       <Suspense fallback={null}>
         <SearchParamLoader onLoadRun={handleLoadPastRun} onReset={handleRunAgain} />
       </Suspense>
 
       {/* Loading overlay when loading a past run */}
       {isLoadingPastRun && (
-        <div className="py-16 text-center space-y-3 glass-panel rounded-2xl max-w-md mx-auto">
-          <Loader2 className="w-8 h-8 text-cyan-400 animate-spin mx-auto" />
-          <p className="text-sm font-semibold text-white">Loading visibility audit report...</p>
-          <p className="text-xs text-slate-400">Retrieving ranking benchmarks and competitor analysis</p>
+        <div className="py-24 text-center space-y-3 ink-card max-w-md mx-auto p-8">
+          <Loader2 className="w-8 h-8 text-signal animate-spin mx-auto" />
+          <p className="text-sm font-semibold text-foreground">Loading visibility audit report...</p>
+          <p className="text-xs text-muted-foreground">
+            Retrieving ranking benchmarks and competitor analysis
+          </p>
         </div>
       )}
 
-      {/* Stepper Navigation Bar */}
-      <div className="max-w-2xl mx-auto py-2">
-        <div className="flex items-center justify-between relative">
-          {/* Background Connecting Line */}
-          <div className="absolute left-6 right-6 top-1/2 -translate-y-1/2 h-0.5 bg-white/10 z-0" />
+      {/* Step View Rendering */}
+      {!isLoadingPastRun && (
+        <AnimatePresence mode="wait">
+          {currentStep === 1 && (
+            <StepWebsite
+              key="step-website"
+              initialUrl={websiteUrl}
+              onAnalyzed={handleWebsiteAnalyzed}
+            />
+          )}
 
-          {/* Active Highlight Line */}
-          <div
-            className="absolute left-6 top-1/2 -translate-y-1/2 h-0.5 bg-gradient-to-r from-indigo-500 to-cyan-400 z-0 transition-all duration-500"
-            style={{
-              width: `${((currentStep - 1) / (stepsList.length - 1)) * 92}%`,
-            }}
-          />
+          {currentStep === 2 && profile && (
+            <StepProfile
+              key="step-profile"
+              initialProfile={profile}
+              websiteUrl={websiteUrl}
+              pagesScanned={pagesScanned}
+              warnings={warnings}
+              onContinue={handleProfileApproved}
+              onBack={() => setCurrentStep(1)}
+              isLoadingPrompts={isLoadingPrompts}
+              initialPromptCount={promptCount}
+            />
+          )}
 
-          {stepsList.map((step) => {
-            const isActive = currentStep === step.number;
-            const isCompleted = currentStep > step.number;
+          {currentStep === 3 && profile && (
+            <StepPrompts
+              key="step-prompts"
+              profile={profile}
+              prompts={prompts}
+              setPrompts={setPrompts}
+              selectedChannels={selectedChannels}
+              setSelectedChannels={setSelectedChannels}
+              depth={depth}
+              setDepth={setDepth}
+              onBack={() => setCurrentStep(2)}
+              onStartScan={handleStartScan}
+              onRegenerate={handleRegeneratePrompts}
+              isRegenerating={isRegeneratingPrompts}
+              promptCount={promptCount}
+              setPromptCount={setPromptCount}
+            />
+          )}
 
-            return (
-              <div
-                key={step.number}
-                className="relative z-10 flex flex-col items-center gap-1.5 cursor-default"
-              >
-                <div
-                  className={`w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center font-heading font-bold text-xs transition-all duration-300 ${isCompleted
-                    ? "bg-emerald-500 text-slate-950 shadow-lg shadow-emerald-500/25"
-                    : isActive
-                      ? "bg-indigo-600 text-white ring-4 ring-indigo-500/25 shadow-lg shadow-indigo-500/40"
-                      : "bg-slate-900 border border-white/10 text-slate-500"
-                    }`}
-                >
-                  {isCompleted ? "✓" : step.number}
-                </div>
-                <span
-                  className={`text-[10px] sm:text-[11px] font-medium transition-colors text-center ${isActive
-                    ? "text-white font-semibold"
-                    : isCompleted
-                      ? "text-emerald-400"
-                      : "text-slate-500"
-                    }`}
-                >
-                  {step.label}
-                </span>
-              </div>
-            );
-          })}
-        </div>
-      </div>
+          {currentStep === 4 && (
+            <StepScanning
+              key="step-scanning"
+              websiteUrl={websiteUrl}
+              profile={profile}
+              checkData={pollingData || finalCheckData}
+              error={pollingError}
+              onRetry={handleStartScan}
+              onViewResults={() => {
+                if (pollingData && !finalCheckData) setFinalCheckData(pollingData);
+                setCurrentStep(5);
+              }}
+            />
+          )}
 
-      {/* Dynamic Step View Rendering */}
-      <AnimatePresence mode="wait">
-        {currentStep === 1 && (
-          <StepWebsite
-            key="step-website"
-            initialUrl={websiteUrl}
-            onAnalyzed={handleWebsiteAnalyzed}
-          />
-        )}
-
-        {currentStep === 2 && profile && (
-          <StepProfile
-            key="step-profile"
-            initialProfile={profile}
-            websiteUrl={websiteUrl}
-            pagesScanned={pagesScanned}
-            warnings={warnings}
-            onContinue={handleProfileApproved}
-            onBack={() => setCurrentStep(1)}
-            isLoadingPrompts={isLoadingPrompts}
-            initialPromptCount={promptCount}
-          />
-        )}
-
-        {currentStep === 3 && profile && (
-          <StepPrompts
-            key="step-prompts"
-            profile={profile}
-            prompts={prompts}
-            setPrompts={setPrompts}
-            selectedChannels={selectedChannels}
-            setSelectedChannels={setSelectedChannels}
-            depth={depth}
-            setDepth={setDepth}
-            onBack={() => setCurrentStep(2)}
-            onStartScan={handleStartScan}
-            onRegenerate={handleRegeneratePrompts}
-            isRegenerating={isRegeneratingPrompts}
-            promptCount={promptCount}
-            setPromptCount={setPromptCount}
-          />
-        )}
-
-        {currentStep === 4 && (
-          <StepScanning
-            key="step-scanning"
-            websiteUrl={websiteUrl}
-            profile={profile}
-            checkData={pollingData || finalCheckData}
-            error={pollingError}
-            onRetry={handleStartScan}
-            depth={depth}
-          />
-        )}
-
-        {currentStep === 5 && (finalCheckData || pollingData) && (
-          <StepResults
-            key="step-results"
-            checkData={finalCheckData || pollingData!}
-            onRunAgain={handleRunAgain}
-            onRescanLive={handleStartScan}
-          />
-        )}
-      </AnimatePresence>
-    </div>
+          {currentStep === 5 && (finalCheckData || pollingData) && (
+            <StepResults
+              key="step-results"
+              checkData={finalCheckData || pollingData!}
+              onRescanLive={handleStartScan}
+            />
+          )}
+        </AnimatePresence>
+      )}
+    </AppShell>
   );
 }

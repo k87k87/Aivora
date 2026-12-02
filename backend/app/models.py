@@ -148,6 +148,8 @@ class RunHistoryItem(BaseModel):
     overall_visibility_score: float
     status: str
     created_at: str
+    audit_score: Optional[int] = None
+    audit_status: Optional[str] = None
 
 class HealthResponse(BaseModel):
     status: str

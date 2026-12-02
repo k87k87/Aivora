@@ -1,4 +1,4 @@
-from typing import Dict, Any, List
+from typing import Dict, Any
 from app.services.audit.checks.technical import BaseCheck
 
 class PerformanceScoreCheck(BaseCheck):

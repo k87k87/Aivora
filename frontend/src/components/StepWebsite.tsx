@@ -1,23 +1,19 @@
 "use client";
 
 import { useState } from "react";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion } from "framer-motion";
 import {
   Globe,
   Building2,
   ArrowRight,
-  Sparkles,
-  ShieldCheck,
-  CheckCircle2,
   AlertCircle,
   Loader2,
   MapPin,
-  Tag,
-  Plus,
-  X
 } from "lucide-react";
 import { analyzeWebsite } from "@/lib/api";
 import { BusinessProfile } from "@/lib/types";
+import { Btn, Field, inputBaseCls, inputCls, PageIntro } from "./AppShell";
+import { cn } from "@/lib/utils";
 
 interface StepWebsiteProps {
   initialUrl?: string;
@@ -25,7 +21,7 @@ interface StepWebsiteProps {
 }
 
 export default function StepWebsite({ initialUrl = "", onAnalyzed }: StepWebsiteProps) {
-  const [mode, setMode] = useState<"website" | "manual">("website");
+  const [mode, setMode] = useState<"url" | "manual">("url");
 
   // Mode A: Website Scan State
   const [url, setUrl] = useState(initialUrl);
@@ -48,7 +44,7 @@ export default function StepWebsite({ initialUrl = "", onAnalyzed }: StepWebsite
     "Validating URL & running SSRF safety checks...",
     "Crawling homepage and internal navigation links...",
     "Parsing HTML, headings & schema.org JSON-LD...",
-    "Synthesizing business profile with Gemini AI..."
+    "Synthesizing business profile with Gemini AI...",
   ];
 
   const validateUrl = (input: string): boolean => {
@@ -121,10 +117,10 @@ export default function StepWebsite({ initialUrl = "", onAnalyzed }: StepWebsite
         is_online_only: isOnlineOnly,
       },
       price_level: "$$",
-      unique_points: ["Established local business"],
+      unique_points: ["Established business"],
       keywords: [
         manualType.trim().toLowerCase(),
-        ...(manualCity ? [`${manualType.trim().toLowerCase()} in ${manualCity.trim().toLowerCase()}`] : [])
+        ...(manualCity ? [`${manualType.trim().toLowerCase()} in ${manualCity.trim().toLowerCase()}`] : []),
       ],
       language: "en",
       confidence: 1.0,
@@ -134,310 +130,284 @@ export default function StepWebsite({ initialUrl = "", onAnalyzed }: StepWebsite
   };
 
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 15 }}
-      animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, y: -15 }}
-      className="max-w-2xl mx-auto space-y-6"
-    >
-      {/* Top Header */}
-      <div className="text-center space-y-3">
-        <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-500/10 border border-indigo-500/20 text-indigo-400 text-xs font-semibold">
-          <Sparkles className="w-3.5 h-3.5" />
-          Step 1 &bull; Business Onboarding
-        </div>
-        <h1 className="text-3xl md:text-4xl font-extrabold text-white tracking-tight">
-          Benchmark Your Search Visibility
-        </h1>
-        <p className="text-slate-400 text-sm md:text-base max-w-lg mx-auto">
-          Scan your website automatically with AI, or enter your business details manually if you don't have a website yet.
-        </p>
-      </div>
+    <div>
+      <PageIntro
+        kicker="Step 01 · Business onboarding"
+        title={
+          <>
+            Are you <em className="text-signal">visible</em>
+            <br />
+            where customers ask?
+          </>
+        }
+      >
+        Scan your website automatically with AI, or enter your business details manually if you don&apos;t
+        have a website yet.
+      </PageIntro>
 
-      {/* Mode Switcher Tabs */}
-      <div className="flex items-center justify-center">
-        <div className="inline-flex p-1 rounded-xl bg-slate-900/90 border border-white/10 shadow-lg">
-          <button
-            type="button"
-            onClick={() => setMode("website")}
-            className={`px-4 py-2 rounded-lg text-xs md:text-sm font-semibold transition-all flex items-center gap-2 cursor-pointer ${mode === "website"
-                ? "bg-indigo-600 text-white shadow-md shadow-indigo-500/25"
-                : "text-slate-400 hover:text-white"
-              }`}
+      <div className="grid gap-6 sm:gap-8 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] lg:items-start">
+        {/* Left Form Area */}
+        <div className="space-y-5 sm:space-y-6 lg:col-span-1 min-w-0">
+          {/* Mode Switcher Tabs */}
+          <div
+            className="rise mb-0 grid w-full sm:w-fit grid-cols-2 rounded-full border border-border bg-card p-1 shadow-xs"
+            style={{ animationDelay: "100ms" }}
           >
-            <Globe className="w-4 h-4 text-cyan-400" />
-            <span>Scan Website URL</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setMode("manual")}
-            className={`px-4 py-2 rounded-lg text-xs md:text-sm font-semibold transition-all flex items-center gap-2 cursor-pointer ${mode === "manual"
-                ? "bg-indigo-600 text-white shadow-md shadow-indigo-500/25"
-                : "text-slate-400 hover:text-white"
-              }`}
-          >
-            <Building2 className="w-4 h-4 text-indigo-400" />
-            <span>Enter Details Manually</span>
-          </button>
-        </div>
-      </div>
-
-      {/* Card Content based on Mode */}
-      <div className="glass-panel p-6 md:p-8 rounded-2xl border border-white/10 shadow-2xl relative overflow-hidden">
-        {/* Glow Effects */}
-        <div className="absolute top-0 right-0 -mr-16 -mt-16 w-48 h-48 bg-indigo-500/10 rounded-full blur-3xl pointer-events-none" />
-        <div className="absolute bottom-0 left-0 -ml-16 -mb-16 w-48 h-48 bg-cyan-500/10 rounded-full blur-3xl pointer-events-none" />
-
-        {mode === "website" ? (
-          /* =========================================================================
-             MODE A: WEBSITE URL SCANNER
-             ========================================================================= */
-          <form onSubmit={handleAnalyze} className="space-y-6 relative z-10">
-            <div className="space-y-2">
-              <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider">
-                Website URL <span className="text-rose-400">*</span>
-              </label>
-              <div className="relative">
-                <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-500">
-                  <Globe className="w-5 h-5 text-indigo-400" />
-                </div>
-                <input
-                  type="text"
-                  disabled={isAnalyzing}
-                  value={url}
-                  onChange={(e) => {
-                    setUrl(e.target.value);
-                    if (error) setError(null);
-                  }}
-                  placeholder="https://example.com"
-                  className={`w-full pl-11 pr-4 py-3.5 rounded-xl bg-slate-900/80 border text-white placeholder-slate-500 text-sm md:text-base focus:outline-none focus:ring-2 transition-all ${error
-                      ? "border-rose-500/50 focus:ring-rose-500/30"
-                      : "border-white/10 focus:border-indigo-500/50 focus:ring-indigo-500/20"
-                    }`}
-                />
-              </div>
-              {error && (
-                <motion.p
-                  initial={{ opacity: 0, y: -4 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  className="text-xs text-rose-400 flex items-center gap-1.5 mt-1.5"
-                >
-                  <AlertCircle className="w-3.5 h-3.5 flex-shrink-0" />
-                  {error}
-                </motion.p>
-              )}
-            </div>
-
-            {/* Quick Link to Manual Mode */}
-            <div className="pt-1">
+            {(
+              [
+                ["url", "Scan website URL", Globe],
+                ["manual", "Enter manually", Building2],
+              ] as const
+            ).map(([k, l, Icon]) => (
               <button
+                key={k}
                 type="button"
-                onClick={() => setMode("manual")}
-                className="text-xs text-cyan-400 hover:text-cyan-300 hover:underline flex items-center gap-1"
+                onClick={() => setMode(k)}
+                className={cn(
+                  "flex items-center justify-center gap-1.5 sm:gap-2 rounded-full px-3 sm:px-5 py-2 text-xs sm:text-sm font-medium transition-all cursor-pointer whitespace-nowrap",
+                  mode === k
+                    ? "bg-accent-soft text-accent-strong ring-1 ring-accent/40 shadow-xs"
+                    : "hover:bg-muted text-muted-foreground hover:text-foreground"
+                )}
               >
-                <span>Don't have a website? Click here to enter details manually &rarr;</span>
+                <Icon className="h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0" />
+                <span className="truncate">{k === "manual" ? <><span className="sm:hidden">Enter manually</span><span className="hidden sm:inline">Enter details manually</span></> : l}</span>
               </button>
-            </div>
+            ))}
+          </div>
 
-            {/* Submit Button / Scanning Indicator */}
-            <AnimatePresence mode="wait">
-              {!isAnalyzing ? (
-                <motion.button
-                  key="btn-analyze"
-                  type="submit"
-                  className="w-full py-4 rounded-xl bg-gradient-to-r from-indigo-600 via-indigo-500 to-cyan-500 text-white font-heading font-bold text-sm md:text-base shadow-lg shadow-indigo-500/25 hover:shadow-indigo-500/40 hover:scale-[1.01] active:scale-[0.99] transition-all flex items-center justify-center gap-2 cursor-pointer"
-                >
-                  <span>Analyze Website</span>
-                  <ArrowRight className="w-4 h-4" />
-                </motion.button>
-              ) : (
-                <motion.div
-                  key="scanning-state"
-                  initial={{ opacity: 0, scale: 0.98 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  exit={{ opacity: 0, scale: 0.98 }}
-                  className="p-5 rounded-xl bg-slate-900/90 border border-indigo-500/30 space-y-3"
-                >
-                  <div className="flex items-center gap-3">
-                    <Loader2 className="w-5 h-5 text-indigo-400 animate-spin" />
-                    <p className="text-sm font-semibold text-white">
-                      {scanSteps[scanStep]}
-                    </p>
-                  </div>
-                  {/* Progress track */}
-                  <div className="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
-                    <motion.div
-                      className="h-full bg-gradient-to-r from-indigo-500 to-cyan-400 rounded-full"
-                      initial={{ width: "10%" }}
-                      animate={{ width: `${((scanStep + 1) / scanSteps.length) * 100}%` }}
-                      transition={{ duration: 0.5 }}
+          <div key={mode} className="ink-card rise p-4 sm:p-7">
+            {mode === "url" ? (
+              <form onSubmit={handleAnalyze} className="space-y-5">
+                <Field label="Website URL" req hint="full domain or landing page">
+                  <div className="relative">
+                    <Globe className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                    <input
+                      type="text"
+                      value={url}
+                      onChange={(e) => {
+                        setUrl(e.target.value);
+                        if (error) setError(null);
+                      }}
+                      disabled={isAnalyzing}
+                      placeholder="https://example.com"
+                      className={cn(inputBaseCls, "pl-11 pr-4 py-3 text-sm sm:text-base")}
                     />
                   </div>
-                  <div className="flex items-center justify-between text-[11px] text-slate-400">
-                    <span>Reading navigation &amp; schema.org data</span>
-                    <span>Step {scanStep + 1} of {scanSteps.length}</span>
-                  </div>
-                </motion.div>
-              )}
-            </AnimatePresence>
-          </form>
-        ) : (
-          /* =========================================================================
-             MODE B: MANUAL BUSINESS DETAILS FORM
-             ========================================================================= */
-          <form onSubmit={handleManualSubmit} className="space-y-4 relative z-10">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {/* Business Name */}
-              <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-slate-300">
-                  Business / Brand Name <span className="text-rose-400">*</span>
-                </label>
-                <input
-                  type="text"
-                  value={manualName}
-                  onChange={(e) => {
-                    setManualName(e.target.value);
-                    if (manualErrors.name) setManualErrors((p) => ({ ...p, name: "" }));
-                  }}
-                  placeholder="e.g. Acme Studio or Skyline Cafe"
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-white/10 text-white text-sm focus:border-indigo-500 focus:outline-none"
-                />
-                {manualErrors.name && (
-                  <p className="text-[11px] text-rose-400">{manualErrors.name}</p>
+                </Field>
+
+                {/* Error Banner */}
+                {error && (
+                  <motion.div
+                    initial={{ opacity: 0, y: -4 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    className="p-3.5 rounded-xl border border-destructive/30 bg-destructive/10 text-destructive text-xs flex items-center gap-2.5"
+                  >
+                    <AlertCircle className="w-4 h-4 shrink-0" />
+                    <span>{error}</span>
+                  </motion.div>
                 )}
-              </div>
 
-              {/* Business Type */}
-              <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-slate-300">
-                  Category / Industry <span className="text-rose-400">*</span>
-                </label>
-                <input
-                  type="text"
-                  value={manualType}
-                  onChange={(e) => {
-                    setManualType(e.target.value);
-                    if (manualErrors.type) setManualErrors((p) => ({ ...p, type: "" }));
-                  }}
-                  placeholder="e.g. IT Company, Cafe, Dental Clinic"
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-white/10 text-white text-sm focus:border-indigo-500 focus:outline-none"
-                />
-                {manualErrors.type && (
-                  <p className="text-[11px] text-rose-400">{manualErrors.type}</p>
+                {/* Scan Steps Progress */}
+                {isAnalyzing && (
+                  <motion.div
+                    initial={{ opacity: 0, height: 0 }}
+                    animate={{ opacity: 1, height: "auto" }}
+                    className="p-4 rounded-xl border border-border/80 bg-accent-soft/40 space-y-3"
+                  >
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-semibold text-accent-strong flex items-center gap-2">
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        Analyzing domain architecture
+                      </span>
+                      <span className="font-mono text-muted-foreground">
+                        Step {scanStep + 1} of {scanSteps.length}
+                      </span>
+                    </div>
+
+                    <p className="text-xs font-mono text-foreground">{scanSteps[scanStep]}</p>
+
+                    <div className="w-full bg-border/40 rounded-full h-1.5 overflow-hidden">
+                      <div
+                        className="h-full bg-accent transition-all duration-500 rounded-full"
+                        style={{ width: `${((scanStep + 1) / scanSteps.length) * 100}%` }}
+                      />
+                    </div>
+                  </motion.div>
                 )}
-              </div>
-            </div>
 
-            {/* Location Fields */}
-            <div className="space-y-2 pt-2 border-t border-white/5">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold text-slate-300 flex items-center gap-1.5">
-                  <MapPin className="w-3.5 h-3.5 text-cyan-400" />
-                  Location Details
-                </span>
-                <label className="flex items-center gap-1.5 cursor-pointer text-xs text-slate-400 hover:text-white">
-                  <input
-                    type="checkbox"
-                    checked={isOnlineOnly}
-                    onChange={(e) => setIsOnlineOnly(e.target.checked)}
-                    className="rounded border-slate-700 text-indigo-600 focus:ring-0"
-                  />
-                  <span>Online Only (No physical branch)</span>
-                </label>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div className="space-y-1">
-                  <label className="text-[11px] text-slate-400">Country *</label>
-                  <input
-                    type="text"
-                    value={manualCountry}
-                    onChange={(e) => setManualCountry(e.target.value)}
-                    placeholder="e.g. India"
-                    className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-white/10 text-white text-xs focus:border-cyan-500 focus:outline-none"
-                  />
+                <div className="flex items-center justify-between pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setMode("manual")}
+                    className="underline-grow text-left text-xs sm:text-sm font-medium text-muted-foreground hover:text-foreground cursor-pointer"
+                  >
+                    Don&apos;t have a website? Enter details manually &rarr;
+                  </button>
                 </div>
-                <div className="space-y-1">
-                  <label className="text-[11px] text-slate-400">City {!isOnlineOnly && "*"}</label>
-                  <input
-                    type="text"
-                    disabled={isOnlineOnly}
-                    value={manualCity}
-                    onChange={(e) => {
-                      setManualCity(e.target.value);
-                      if (manualErrors.city) setManualErrors((p) => ({ ...p, city: "" }));
-                    }}
-                    placeholder={isOnlineOnly ? "N/A" : "e.g. New York or London"}
-                    className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-white/10 text-white text-xs focus:border-cyan-500 focus:outline-none disabled:opacity-40"
-                  />
-                  {manualErrors.city && (
-                    <p className="text-[10px] text-rose-400">{manualErrors.city}</p>
+
+                <Btn
+                  type="submit"
+                  variant="accent"
+                  size="lg"
+                  disabled={isAnalyzing}
+                  className="w-full"
+                >
+                  {isAnalyzing ? (
+                    <>
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      <span>Crawling Website Pages...</span>
+                    </>
+                  ) : (
+                    <>
+                      <span>Analyze website</span>
+                      <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
+                    </>
                   )}
+                </Btn>
+              </form>
+            ) : (
+              <form onSubmit={handleManualSubmit} className="space-y-5">
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <Field label="Business / brand name" req>
+                    <input
+                      type="text"
+                      value={manualName}
+                      onChange={(e) => setManualName(e.target.value)}
+                      placeholder="e.g. Acme Studio or Skyline Cafe"
+                      className={cn(inputCls, manualErrors.name && "border-destructive")}
+                    />
+                    {manualErrors.name && (
+                      <span className="text-[11px] text-destructive mt-1 block">
+                        {manualErrors.name}
+                      </span>
+                    )}
+                  </Field>
+
+                  <Field label="Category / industry" req>
+                    <input
+                      type="text"
+                      value={manualType}
+                      onChange={(e) => setManualType(e.target.value)}
+                      placeholder="e.g. IT Company, Cafe, Dental Clinic"
+                      className={cn(inputCls, manualErrors.type && "border-destructive")}
+                    />
+                    {manualErrors.type && (
+                      <span className="text-[11px] text-destructive mt-1 block">
+                        {manualErrors.type}
+                      </span>
+                    )}
+                  </Field>
                 </div>
-                <div className="space-y-1">
-                  <label className="text-[11px] text-slate-400">Area / Neighborhood</label>
+
+                <div className="rounded-xl border border-dashed border-border p-3.5 sm:p-4 bg-background/50">
+                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2 sm:gap-3">
+                    <span className="flex items-center gap-2 text-sm font-semibold">
+                      <MapPin className="h-4 w-4 text-signal shrink-0" />
+                      Location details
+                    </span>
+                    <label className="flex items-center gap-2 text-xs cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={isOnlineOnly}
+                        onChange={(e) => setIsOnlineOnly(e.target.checked)}
+                        className="rounded accent-foreground"
+                      />
+                      <span>Online only (no physical branch)</span>
+                    </label>
+                  </div>
+
+                  <div
+                    className={cn(
+                      "grid gap-3 transition-opacity sm:grid-cols-3",
+                      isOnlineOnly && "pointer-events-none opacity-40"
+                    )}
+                  >
+                    <Field label="Country" req>
+                      <input
+                        type="text"
+                        value={manualCountry}
+                        onChange={(e) => setManualCountry(e.target.value)}
+                        className={inputCls}
+                      />
+                    </Field>
+                    <Field label="City" req={!isOnlineOnly}>
+                      <input
+                        type="text"
+                        value={manualCity}
+                        onChange={(e) => setManualCity(e.target.value)}
+                        placeholder="e.g. New York or London"
+                        className={cn(inputCls, manualErrors.city && "border-destructive")}
+                      />
+                    </Field>
+                    <Field label="Area">
+                      <input
+                        type="text"
+                        value={manualArea}
+                        onChange={(e) => setManualArea(e.target.value)}
+                        placeholder="e.g. Downtown"
+                        className={inputCls}
+                      />
+                    </Field>
+                  </div>
+                </div>
+
+                <Field label="Key services / offerings" hint="comma-separated">
+                  <textarea
+                    rows={2}
+                    value={manualOfferingsText}
+                    onChange={(e) => setManualOfferingsText(e.target.value)}
+                    placeholder="e.g. Web Development, Mobile Apps, UI/UX Design"
+                    className={inputCls}
+                  />
+                </Field>
+
+                <Field label="Website or maps link" hint="optional">
                   <input
                     type="text"
-                    disabled={isOnlineOnly}
-                    value={manualArea}
-                    onChange={(e) => setManualArea(e.target.value)}
-                    placeholder="e.g. Downtown or West End"
-                    className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-white/10 text-white text-xs focus:border-cyan-500 focus:outline-none disabled:opacity-40"
+                    value={manualWebsite}
+                    onChange={(e) => setManualWebsite(e.target.value)}
+                    placeholder="e.g. https://example.com or leave blank"
+                    className={inputCls}
                   />
-                </div>
-              </div>
-            </div>
+                </Field>
 
-            {/* Services & Offerings */}
-            <div className="space-y-1.5 pt-2 border-t border-white/5">
-              <label className="text-xs font-semibold text-slate-300">
-                Key Services / Offerings <span className="text-slate-500 text-[11px] font-normal">(comma-separated)</span>
-              </label>
-              <textarea
-                rows={2}
-                value={manualOfferingsText}
-                onChange={(e) => setManualOfferingsText(e.target.value)}
-                placeholder="e.g. Web Development, Mobile Apps, Cloud Consulting, UI/UX Design"
-                className="w-full px-3.5 py-2 rounded-xl bg-slate-900 border border-white/10 text-white text-xs focus:border-indigo-500 focus:outline-none resize-none"
-              />
-            </div>
+                <Btn type="submit" variant="accent" size="lg" className="w-full">
+                  <span>Continue to business profile</span>
+                  <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
+                </Btn>
+              </form>
+            )}
+          </div>
+        </div>
 
-            {/* Optional Website */}
-            <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-slate-300">
-                Website or Maps Link <span className="text-slate-500 text-[11px] font-normal">(optional)</span>
-              </label>
-              <input
-                type="text"
-                value={manualWebsite}
-                onChange={(e) => setManualWebsite(e.target.value)}
-                placeholder="e.g. https://example.com or leave blank"
-                className="w-full px-3.5 py-2 rounded-xl bg-slate-900 border border-white/10 text-white text-xs focus:border-indigo-500 focus:outline-none"
-              />
-            </div>
-
-            {/* Submit Button */}
-            <div className="pt-3">
-              <button
-                type="submit"
-                className="w-full py-3.5 rounded-xl bg-gradient-to-r from-indigo-600 via-indigo-500 to-cyan-500 text-white font-heading font-bold text-sm shadow-lg shadow-indigo-500/25 hover:shadow-indigo-500/40 hover:scale-[1.01] active:scale-[0.99] transition-all flex items-center justify-center gap-2 cursor-pointer"
-              >
-                <span>Continue to Business Profile</span>
-                <ArrowRight className="w-4 h-4" />
-              </button>
-            </div>
-          </form>
-        )}
+        {/* Right Info Sidebar */}
+        <aside className="space-y-4">
+          <div
+            className="rounded-2xl bg-gradient-to-br from-accent to-signal p-5 sm:p-6 text-accent-foreground rise lift shadow-[var(--ink-shadow)]"
+            style={{ animationDelay: "150ms" }}
+          >
+            <p className="font-mono text-[11px] uppercase tracking-widest opacity-90 font-semibold">
+              What you get
+            </p>
+            <ul className="mt-3 space-y-2.5 text-sm">
+              {[
+                "Rank on Google for up to 50 real customer questions",
+                "Whether AI search mentions and cites you",
+                "52-point website health and technical audit",
+                "A step-by-step visibility action plan",
+              ].map((t, i) => (
+                <li key={t} className="flex gap-3 items-start">
+                  <span className="font-display text-2xl leading-none font-bold opacity-80">
+                    {i + 1}
+                  </span>
+                  <span className="leading-snug">{t}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </aside>
       </div>
-
-      {/* Safety & Compliance Card */}
-      <div className="p-4 rounded-xl bg-slate-900/40 border border-white/5 flex items-start gap-3 text-xs text-slate-400">
-        <ShieldCheck className="w-4 h-4 text-emerald-400 flex-shrink-0 mt-0.5" />
-        <p>
-          <strong className="text-slate-300">Omnichannel Visibility Check:</strong> Whether you scan a website or benchmark a local business profile, queries are matched against your registered domain or brand name across Google Search, Google Local 3-Pack, and AI citations.
-        </p>
-      </div>
-    </motion.div>
+    </div>
   );
 }

@@ -1,7 +1,6 @@
 import asyncio
 import logging
-from typing import Dict, Any, List, Optional
-import httpx
+from typing import Dict, Any
 from app.config import settings
 from app.services.http_client import get_http_client
 from app.services.matcher import normalize_search_query
@@ -25,6 +24,7 @@ async def fetch_serper_page(
     gl = (country_code or "us").lower()[:2]
     location_str = f"{city}, {country}".strip(", ")
 
+    settings.reload_if_env_changed()
     if not settings.has_serper():
         logger.info("SERPER_API_KEY is not configured. Using simulated page.")
         return generate_simulated_page(prompt, city, country, page)
@@ -64,8 +64,19 @@ async def fetch_serper_page(
                     "organic": []
                 }
             if resp.status_code != 200:
+                err_detail = ""
+                try:
+                    err_json = resp.json()
+                    err_detail = err_json.get("message") or err_json.get("error") or ""
+                except Exception:
+                    err_detail = resp.text[:150].strip()
+                err_msg = (
+                    f"Serper API: {err_detail} (HTTP {resp.status_code})"
+                    if err_detail
+                    else f"Serper API returned HTTP {resp.status_code}"
+                )
                 return {
-                    "error": f"Serper API returned HTTP {resp.status_code}",
+                    "error": err_msg,
                     "status_code": resp.status_code,
                     "places": [],
                     "organic": []

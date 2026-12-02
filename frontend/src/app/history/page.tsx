@@ -5,12 +5,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
 import {
-  History,
   Search,
-  MapPin,
-  Calendar,
-  Layers,
-  ArrowRight,
+  ArrowUpRight,
   Download,
   FileText,
   AlertCircle,
@@ -21,8 +17,8 @@ import {
 } from "lucide-react";
 import { getRuns, exportCsvUrl, exportPdfUrl, deleteRun } from "@/lib/api";
 import { RunHistoryItem } from "@/lib/types";
-import ScoreRing from "@/components/ScoreRing";
 import { toast } from "sonner";
+import { AppShell, Btn, PageIntro, Pill } from "@/components/AppShell";
 
 export default function HistoryPage() {
   const router = useRouter();
@@ -48,11 +44,7 @@ export default function HistoryPage() {
     }
   };
 
-  const promptDelete = (
-    e: React.MouseEvent,
-    runId: string,
-    businessName: string
-  ) => {
+  const promptDelete = (e: React.MouseEvent, runId: string, businessName: string) => {
     e.stopPropagation();
     setDeleteTarget({ runId, businessName });
   };
@@ -93,8 +85,6 @@ export default function HistoryPage() {
         month: "short",
         day: "numeric",
         year: "numeric",
-        hour: "2-digit",
-        minute: "2-digit",
       });
     } catch {
       return isoString;
@@ -102,271 +92,234 @@ export default function HistoryPage() {
   };
 
   return (
-    <div className="space-y-8 max-w-5xl mx-auto">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 glass-panel p-6 sm:p-8 rounded-2xl shadow-xl border border-white/10">
-        <div>
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-500/10 border border-indigo-500/20 text-indigo-300 text-xs font-semibold mb-2">
-            <History className="w-3.5 h-3.5 text-cyan-400" />
-            Audit History
-          </div>
-          <h1 className="font-heading text-2xl sm:text-3xl font-bold text-white">
-            Past Visibility Scans
-          </h1>
-          <p className="text-slate-400 text-xs sm:text-sm mt-1">
-            Review historical performance, compare visibility scores, and re-download audit reports.
-          </p>
-        </div>
+    <AppShell>
+      <div>
+        <PageIntro kicker="Archive" title={<>Past <em className="text-signal">scans</em></>}>
+          Every visibility audit and technical benchmark you&apos;ve run, ready to reopen or export.
+        </PageIntro>
 
-        <div className="flex items-center gap-2">
-          <button
-            onClick={fetchHistory}
-            className="p-2.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-slate-300 hover:text-white transition-all"
-            title="Refresh history"
-          >
-            <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
-          </button>
-          <a
-            href="/"
-            className="px-4 py-2.5 rounded-xl font-heading font-semibold text-xs sm:text-sm text-white bg-gradient-to-r from-indigo-500 to-cyan-500 hover:from-indigo-400 hover:to-cyan-400 shadow-md shadow-indigo-500/20 transition-all flex items-center gap-2 shine-sweep"
-          >
-            <Search className="w-4 h-4" />
-            <span>New Scan</span>
-          </a>
-        </div>
-      </div>
+        <div className="flex flex-wrap items-center justify-between gap-3 sm:gap-4 mb-5 sm:mb-6">
+          <span className="font-mono text-xs text-muted-foreground uppercase tracking-widest">
+            {runs.length} {runs.length === 1 ? "audit recorded" : "audits recorded"}
+          </span>
 
-      {/* Content */}
-      {loading ? (
-        <div className="py-20 text-center space-y-3">
-          <div className="w-10 h-10 border-2 border-indigo-500 border-t-transparent rounded-full animate-spin mx-auto" />
-          <p className="text-sm text-slate-400">Loading audit history...</p>
-        </div>
-      ) : error ? (
-        <div className="glass-panel p-8 rounded-2xl border border-rose-500/30 text-center space-y-3">
-          <AlertCircle className="w-8 h-8 text-rose-400 mx-auto" />
-          <p className="text-sm font-semibold text-rose-200">Could not retrieve history</p>
-          <p className="text-xs text-slate-400 max-w-md mx-auto">{error}</p>
-          <button
-            onClick={fetchHistory}
-            className="px-4 py-2 bg-white/10 hover:bg-white/15 text-white rounded-lg text-xs font-medium"
-          >
-            Retry
-          </button>
-        </div>
-      ) : runs.length === 0 ? (
-        <div className="glass-panel p-12 rounded-2xl text-center space-y-4 border border-white/10">
-          <div className="w-16 h-16 rounded-2xl bg-indigo-500/10 border border-indigo-500/20 flex items-center justify-center mx-auto">
-            <Search className="w-8 h-8 text-indigo-400" />
-          </div>
-          <h2 className="font-heading text-lg font-semibold text-white">No scans recorded yet</h2>
-          <p className="text-xs text-slate-400 max-w-sm mx-auto">
-            Run your first AI visibility check to benchmark your business rankings on Google and AI Search engines.
-          </p>
-          <Link
-            href="/"
-            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-medium text-xs shadow-lg shadow-indigo-500/25 transition-all"
-          >
-            <span>Run Your First Check</span>
-            <ArrowRight className="w-4 h-4" />
-          </Link>
-        </div>
-      ) : (
-        <div className="space-y-3">
-          {runs.map((run, idx) => (
-            <motion.div
-              key={run.run_id}
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: idx * 0.05 }}
-              onClick={() => router.push(`/?run_id=${run.run_id}`)}
-              className="glass-card p-5 sm:p-6 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-4 border border-white/10 hover:border-cyan-500/40 hover:bg-white/[0.04] transition-all cursor-pointer group"
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={fetchHistory}
+              className="p-2 rounded-full border border-border bg-card hover:bg-muted transition-all cursor-pointer shadow-xs"
+              title="Refresh history"
             >
-              {/* Left Details */}
-              <div className="space-y-1.5 flex-1 min-w-0">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <h3 className="font-heading text-base font-bold text-white group-hover:text-cyan-300 transition-colors truncate">
-                    {run.business_name}
-                  </h3>
-                  <span className="px-2 py-0.5 rounded text-[10px] font-medium bg-slate-800 text-slate-300 border border-white/10">
-                    {run.business_type}
-                  </span>
-                  <span
-                    className={`px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wider ${run.status === "done"
-                      ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/30"
-                      : "bg-amber-500/20 text-amber-300 border border-amber-500/30"
-                      }`}
-                  >
-                    {run.status}
-                  </span>
-                </div>
+              <RefreshCw className={`w-4 h-4 text-foreground ${loading ? "animate-spin" : ""}`} />
+            </button>
 
-                <div className="flex items-center gap-4 text-xs text-slate-400 flex-wrap">
-                  <span className="flex items-center gap-1">
-                    <MapPin className="w-3.5 h-3.5 text-cyan-400" />
-                    {run.business_city}, {run.business_country}
-                  </span>
-                  <span className="flex items-center gap-1">
-                    <Calendar className="w-3.5 h-3.5 text-slate-500" />
-                    {formatDate(run.created_at)}
-                  </span>
-                  <span className="flex items-center gap-1">
-                    <Layers className="w-3.5 h-3.5 text-indigo-400" />
-                    {run.total_prompts} Prompts Scanned
-                  </span>
-                </div>
+            <Link href="/">
+              <Btn variant="signal" size="sm">
+                <Search className="w-3.5 h-3.5" />
+                <span>New Scan</span>
+              </Btn>
+            </Link>
+          </div>
+        </div>
 
-                <div className="flex items-center gap-1.5 pt-1">
-                  {run.channels.map((ch) => (
-                    <span
-                      key={ch}
-                      className="px-2 py-0.5 rounded text-[10px] bg-slate-900 border border-white/10 text-slate-300"
-                    >
-                      {ch === "google" ? "Google Search" : ch === "ai_proxy" ? "AI Search Proxy" : ch}
+        {/* Content */}
+        {loading ? (
+          <div className="py-24 text-center space-y-3">
+            <Loader2 className="w-8 h-8 text-signal animate-spin mx-auto" />
+            <p className="text-sm font-medium text-foreground">Loading audit history...</p>
+          </div>
+        ) : error ? (
+          <div className="ink-card p-8 border-destructive/40 text-center space-y-3 max-w-md mx-auto">
+            <AlertCircle className="w-8 h-8 text-destructive mx-auto" />
+            <p className="text-sm font-semibold text-destructive">Could not retrieve history</p>
+            <p className="text-xs text-muted-foreground">{error}</p>
+            <Btn variant="ghost" onClick={fetchHistory} className="text-xs">
+              Retry
+            </Btn>
+          </div>
+        ) : runs.length === 0 ? (
+          <div className="ink-card p-12 text-center space-y-4 max-w-lg mx-auto">
+            <div className="w-14 h-14 rounded-2xl bg-accent-soft text-accent-strong grid place-items-center mx-auto">
+              <Search className="w-6 h-6" />
+            </div>
+            <h2 className="font-display text-2xl font-bold text-foreground">No scans recorded yet</h2>
+            <p className="text-xs text-muted-foreground">
+              Run your first AI visibility check to benchmark your business rankings on Google and AI search engines.
+            </p>
+            <Link href="/">
+              <Btn variant="accent" className="mt-2 text-xs">
+                <span>Run Your First Check</span>
+                <ArrowUpRight className="w-4 h-4" />
+              </Btn>
+            </Link>
+          </div>
+        ) : (
+          <div className="grid gap-4 sm:gap-5 md:grid-cols-2">
+            {runs.map((h, i) => {
+              const visibilityScore = Math.round(h.overall_visibility_score || 0);
+              const auditScore = h.audit_score != null ? Math.round(h.audit_score) : null;
+              const promptsCount = h.total_prompts || 35;
+
+              return (
+                <div
+                  key={h.run_id}
+                  onClick={() => router.push(`/?run_id=${h.run_id}`)}
+                  className="ink-card lift rise group block p-4 sm:p-6 cursor-pointer relative"
+                  style={{ animationDelay: `${i * 70}ms` }}
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2 flex-wrap mb-1">
+                        <Pill tone={h.status === "done" ? "success" : "warning"}>
+                          {h.status === "done" ? "Completed" : h.status}
+                        </Pill>
+                        <span className="font-mono text-[10px] text-muted-foreground">
+                          {formatDate(h.created_at)}
+                        </span>
+                      </div>
+                      <h2 className="truncate font-display text-2xl sm:text-3xl font-bold text-foreground group-hover:text-signal transition-colors">
+                        {h.business_name}
+                      </h2>
+                      <p className="font-mono text-xs text-muted-foreground truncate mt-0.5">
+                        {h.website_url || h.business_type}
+                      </p>
+                    </div>
+
+                    <span className="grid h-9 w-9 sm:h-10 sm:w-10 shrink-0 place-items-center rounded-full border border-border bg-card transition-all group-hover:rotate-45 group-hover:bg-accent group-hover:text-accent-foreground shadow-xs">
+                      <ArrowUpRight className="h-4 w-4" />
                     </span>
-                  ))}
-                </div>
-              </div>
+                  </div>
 
-              {/* Right Score + Actions */}
-              <div className="flex items-center gap-4 sm:border-l sm:border-white/10 sm:pl-6 justify-between sm:justify-end">
-                <div className="flex items-center gap-3">
-                  <ScoreRing score={run.overall_visibility_score} size={70} strokeWidth={5} />
-                  <div className="text-left">
-                    <p className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">
-                      Visibility
-                    </p>
-                    <p className="text-xs text-slate-200 font-bold">
-                      {run.overall_visibility_score}%
-                    </p>
+                  {/* Metrics Row */}
+                  <div className="mt-5 sm:mt-6 grid grid-cols-3 gap-2 sm:gap-3 border-t border-dashed border-border pt-4">
+                    <div>
+                      <span className="block font-display text-2xl sm:text-4xl font-bold text-foreground">
+                        {visibilityScore}%
+                      </span>
+                      <span className="font-mono text-[9px] sm:text-[10px] uppercase tracking-widest text-muted-foreground">
+                        Visibility
+                      </span>
+                    </div>
+
+                    <div>
+                      <span className="block font-display text-2xl sm:text-4xl font-bold text-success">
+                        {auditScore !== null ? `${auditScore}%` : "—"}
+                      </span>
+                      <span className="font-mono text-[9px] sm:text-[10px] uppercase tracking-widest text-muted-foreground">
+                        Audit
+                      </span>
+                    </div>
+
+                    <div>
+                      <span className="block font-display text-2xl sm:text-4xl font-bold text-foreground">
+                        {promptsCount}
+                      </span>
+                      <span className="font-mono text-[9px] sm:text-[10px] uppercase tracking-widest text-muted-foreground">
+                        Prompts
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Actions Footer */}
+                  <div
+                    className="mt-5 pt-3.5 border-t border-border/50 flex items-center justify-between gap-2"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <div className="flex items-center gap-2">
+                      <a
+                        href={exportPdfUrl(h.run_id)}
+                        download
+                        className="inline-flex items-center gap-1 text-[11px] font-medium text-muted-foreground hover:text-foreground px-2 py-1 rounded-md hover:bg-muted transition-colors"
+                        title="Download PDF"
+                      >
+                        <Download className="w-3.5 h-3.5 text-signal" />
+                        <span>PDF</span>
+                      </a>
+
+                      <a
+                        href={exportCsvUrl(h.run_id)}
+                        download
+                        className="inline-flex items-center gap-1 text-[11px] font-medium text-muted-foreground hover:text-foreground px-2 py-1 rounded-md hover:bg-muted transition-colors"
+                        title="Download CSV"
+                      >
+                        <FileText className="w-3.5 h-3.5" />
+                        <span>CSV</span>
+                      </a>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={(e) => promptDelete(e, h.run_id, h.business_name)}
+                      className="text-muted-foreground hover:text-destructive p-1 rounded-md hover:bg-destructive/10 transition-colors cursor-pointer"
+                      title="Delete record"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
                   </div>
                 </div>
-
-                <div className="flex items-center gap-2">
-                  <a
-                    href={exportPdfUrl(run.run_id)}
-                    download
-                    onClick={(e) => e.stopPropagation()}
-                    className="p-2.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-slate-300 hover:text-white transition-all"
-                    title="Download Full Report (PDF)"
-                  >
-                    <Download className="w-4 h-4 text-rose-400" />
-                  </a>
-
-                  <button
-                    type="button"
-                    onClick={(e) => promptDelete(e, run.run_id, run.business_name)}
-                    className="p-2.5 rounded-xl bg-white/5 hover:bg-rose-500/20 border border-white/10 hover:border-rose-500/40 text-slate-400 hover:text-rose-400 transition-all cursor-pointer"
-                    title="Delete Scan Result"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
-
-                  <Link
-                    href={`/?run_id=${run.run_id}`}
-                    onClick={(e) => e.stopPropagation()}
-                    className="px-3 py-2 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/30 text-cyan-300 hover:text-cyan-200 text-xs font-semibold flex items-center gap-1.5 transition-all group-hover:bg-cyan-500/30"
-                  >
-                    <span>View Results</span>
-                    <ArrowRight className="w-3.5 h-3.5" />
-                  </Link>
-                </div>
-              </div>
-            </motion.div>
-          ))}
-        </div>
-      )}
-
-      {/* Custom Dark-Mode Confirmation Modal */}
-      <AnimatePresence>
-        {deleteTarget && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-            {/* Backdrop */}
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              onClick={() => !isDeleting && setDeleteTarget(null)}
-              className="fixed inset-0 bg-black/80 backdrop-blur-md"
-            />
-
-            {/* Modal Dialog Card */}
-            <motion.div
-              initial={{ opacity: 0, scale: 0.92, y: 16 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.92, y: 16 }}
-              transition={{ type: "spring", duration: 0.35, bounce: 0.15 }}
-              className="relative w-full max-w-md glass-panel p-6 sm:p-7 rounded-2xl border border-white/10 shadow-2xl z-10 overflow-hidden"
-              onClick={(e) => e.stopPropagation()}
-            >
-              {/* Subtle Red Aurora Glow */}
-              <div className="absolute -top-24 left-1/2 -translate-x-1/2 w-48 h-48 bg-rose-500/15 rounded-full blur-3xl pointer-events-none" />
-
-              {/* Close 'X' Button */}
-              <button
-                type="button"
-                onClick={() => !isDeleting && setDeleteTarget(null)}
-                className="absolute top-4 right-4 p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/5 transition-colors cursor-pointer"
-                disabled={isDeleting}
-              >
-                <X className="w-4 h-4" />
-              </button>
-
-              {/* Icon */}
-              <div className="w-14 h-14 rounded-2xl bg-rose-500/10 border border-rose-500/25 flex items-center justify-center text-rose-400 mx-auto shadow-lg shadow-rose-500/10">
-                <Trash2 className="w-7 h-7" />
-              </div>
-
-              {/* Content */}
-              <div className="text-center mt-4 space-y-2">
-                <h3 className="font-heading text-lg font-bold text-white">
-                  Delete Audit Report?
-                </h3>
-                <p className="text-xs sm:text-sm text-slate-300 leading-relaxed max-w-sm mx-auto">
-                  Are you sure you want to delete the visibility scan for{" "}
-                  <span className="font-semibold text-white">
-                    "{deleteTarget.businessName}"
-                  </span>
-                  ?
-                </p>
-                <p className="text-[11px] text-slate-500">
-                  This will permanently remove all search rankings, competitor metrics, and query logs.
-                </p>
-              </div>
-
-              {/* Action Buttons */}
-              <div className="flex items-center gap-3 mt-6">
-                <button
-                  type="button"
-                  onClick={() => setDeleteTarget(null)}
-                  disabled={isDeleting}
-                  className="flex-1 py-2.5 px-4 rounded-xl border border-white/10 bg-white/5 hover:bg-white/10 text-slate-300 hover:text-white font-medium text-xs sm:text-sm transition-all cursor-pointer disabled:opacity-50"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  onClick={confirmDelete}
-                  disabled={isDeleting}
-                  className="flex-1 py-2.5 px-4 rounded-xl bg-gradient-to-r from-rose-600 to-rose-500 hover:from-rose-500 hover:to-rose-400 text-white font-semibold text-xs sm:text-sm shadow-lg shadow-rose-600/30 transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
-                >
-                  {isDeleting ? (
-                    <>
-                      <Loader2 className="w-4 h-4 animate-spin text-white" />
-                      <span>Deleting...</span>
-                    </>
-                  ) : (
-                    <>
-                      <Trash2 className="w-4 h-4" />
-                      <span>Delete Report</span>
-                    </>
-                  )}
-                </button>
-              </div>
-            </motion.div>
+              );
+            })}
           </div>
         )}
-      </AnimatePresence>
-    </div>
+
+        {/* Delete Confirmation Popup Modal */}
+        <AnimatePresence>
+          {deleteTarget && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs">
+              <motion.div
+                initial={{ opacity: 0, scale: 0.95 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0, scale: 0.95 }}
+                className="ink-card max-w-md w-full p-6 shadow-2xl space-y-4"
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div className="w-10 h-10 rounded-full bg-destructive/10 text-destructive grid place-items-center shrink-0">
+                    <Trash2 className="w-5 h-5" />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => !isDeleting && setDeleteTarget(null)}
+                    className="p-1 rounded-full hover:bg-muted text-muted-foreground cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+
+                <div>
+                  <h3 className="font-display text-2xl font-bold text-foreground">
+                    Delete Audit Report?
+                  </h3>
+                  <p className="text-xs text-muted-foreground mt-1 leading-relaxed">
+                    Are you sure you want to delete the audit report for{" "}
+                    <strong className="text-foreground">&ldquo;{deleteTarget.businessName}&rdquo;</strong>? This
+                    action cannot be undone.
+                  </p>
+                </div>
+
+                <div className="flex items-center justify-end gap-3 pt-2">
+                  <Btn
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setDeleteTarget(null)}
+                    disabled={isDeleting}
+                  >
+                    Cancel
+                  </Btn>
+
+                  <Btn
+                    variant="destructive"
+                    size="sm"
+                    onClick={confirmDelete}
+                    disabled={isDeleting}
+                  >
+                    {isDeleting ? "Deleting..." : "Delete Audit"}
+                  </Btn>
+                </div>
+              </motion.div>
+            </div>
+          )}
+        </AnimatePresence>
+      </div>
+    </AppShell>
   );
 }

@@ -479,6 +479,20 @@ def get_run(run_id: str) -> Optional[Dict[str, Any]]:
             audit_row = cursor.fetchone()
             audit_id = audit_row["id"] if audit_row else None
 
+            # Fallback by website URL / domain if this run lacked a direct audit link
+            if not audit_id:
+                w_url = run_row.get("website_url") or ""
+                dom = run_row.get("domain") or ""
+                cursor.execute("""
+                    SELECT id FROM audits
+                    WHERE (domain IS NOT NULL AND domain != '' AND %s ILIKE '%%' || domain || '%%')
+                       OR (domain = %s AND %s != '')
+                    ORDER BY created_at DESC LIMIT 1
+                """, (w_url, dom, dom))
+                f_row = cursor.fetchone()
+                if f_row:
+                    audit_id = f_row["id"]
+
     # Retrieve audit data if present
     audit_data = None
     if audit_id:
@@ -511,9 +525,27 @@ def get_all_runs(limit: int = 50) -> List[Dict[str, Any]]:
     with get_connection() as conn:
         with conn.cursor(cursor_factory=RealDictCursor) as cursor:
             cursor.execute("""
-                SELECT id, business_json, profile_json, website_url, channels_json, prompts_json, status, summary_json, created_at 
-                FROM runs 
-                ORDER BY created_at DESC 
+                SELECT 
+                    r.id, r.business_json, r.profile_json, r.website_url, r.channels_json, r.prompts_json, r.status, r.summary_json, r.created_at,
+                    COALESCE(a.scores_json, a_domain.scores_json) AS scores_json,
+                    COALESCE(a.status, a_domain.status) AS audit_status
+                FROM runs r 
+                LEFT JOIN (
+                    SELECT DISTINCT ON (run_id) run_id, scores_json, status 
+                    FROM audits 
+                    WHERE run_id IS NOT NULL AND scores_json IS NOT NULL
+                    ORDER BY run_id, created_at DESC
+                ) a ON r.id = a.run_id
+                LEFT JOIN (
+                    SELECT DISTINCT ON (domain) domain, scores_json, status 
+                    FROM audits 
+                    WHERE domain IS NOT NULL AND domain != '' AND scores_json IS NOT NULL
+                    ORDER BY domain, created_at DESC
+                ) a_domain ON (
+                    (r.website_url IS NOT NULL AND r.website_url ILIKE '%%' || a_domain.domain || '%%')
+                    OR (r.domain IS NOT NULL AND r.domain = a_domain.domain)
+                )
+                ORDER BY r.created_at DESC 
                 LIMIT %s
             """, (limit,))
             rows = cursor.fetchall()
@@ -558,6 +590,16 @@ def get_all_runs(limit: int = 50) -> List[Dict[str, Any]]:
                 b_country = loc.get("country") or biz.get("country") or ""
 
                 score = summary.get("overall_visibility_score", 0.0)
+
+                audit_score = None
+                if row.get("scores_json"):
+                    try:
+                        s_data = json.loads(row["scores_json"])
+                        if isinstance(s_data, dict) and "overall" in s_data and s_data["overall"] is not None:
+                            audit_score = round(s_data["overall"])
+                    except Exception:
+                        pass
+
                 runs.append({
                     "run_id": row["id"],
                     "website_url": row.get("website_url"),
@@ -569,7 +611,9 @@ def get_all_runs(limit: int = 50) -> List[Dict[str, Any]]:
                     "total_prompts": len(prompts),
                     "overall_visibility_score": round(score, 1),
                     "status": row["status"],
-                    "created_at": row["created_at"]
+                    "created_at": row["created_at"],
+                    "audit_score": audit_score,
+                    "audit_status": row.get("audit_status"),
                 })
             return runs
 
@@ -656,6 +700,7 @@ def save_audit_pages(audit_id: str, pages: List[Dict[str, Any]]):
     now_iso = datetime.now(timezone.utc).isoformat()
     with get_connection() as conn:
         with conn.cursor() as cursor:
+            cursor.execute("DELETE FROM audit_pages WHERE audit_id = %s", (audit_id,))
             for p in pages:
                 cursor.execute("""
                     INSERT INTO audit_pages (
@@ -679,6 +724,7 @@ def save_audit_findings(audit_id: str, findings: List[Dict[str, Any]]):
     now_iso = datetime.now(timezone.utc).isoformat()
     with get_connection() as conn:
         with conn.cursor() as cursor:
+            cursor.execute("DELETE FROM audit_findings WHERE audit_id = %s", (audit_id,))
             for f in findings:
                 cursor.execute("""
                     INSERT INTO audit_findings (
@@ -707,6 +753,7 @@ def save_audit_gaps(audit_id: str, gaps: List[Dict[str, Any]]):
     now_iso = datetime.now(timezone.utc).isoformat()
     with get_connection() as conn:
         with conn.cursor() as cursor:
+            cursor.execute("DELETE FROM audit_gaps WHERE audit_id = %s", (audit_id,))
             for g in gaps:
                 cursor.execute("""
                     INSERT INTO audit_gaps (
@@ -729,6 +776,7 @@ def save_audit_advice(audit_id: str, advice: Dict[str, Any]):
     now_iso = datetime.now(timezone.utc).isoformat()
     with get_connection() as conn:
         with conn.cursor() as cursor:
+            cursor.execute("DELETE FROM audit_advice WHERE audit_id = %s", (audit_id,))
             cursor.execute("""
                 INSERT INTO audit_advice (
                     audit_id, summary, priorities_json, quick_wins_json,
@@ -959,6 +1007,22 @@ def get_latest_audit_for_run(run_id: str) -> Optional[Dict[str, Any]]:
                 ORDER BY created_at DESC LIMIT 1
             """, (run_id,))
             row = cursor.fetchone()
-            if not row:
-                return None
-            return dict(row)
+            if row:
+                return dict(row)
+            
+            # Fallback: match by website URL / domain if this run lacked a direct audit link
+            cursor.execute("SELECT website_url, domain FROM runs WHERE id = %s", (run_id,))
+            r_row = cursor.fetchone()
+            if r_row:
+                w_url = r_row.get("website_url") or ""
+                dom = r_row.get("domain") or ""
+                cursor.execute("""
+                    SELECT id, status, mode, scores_json, created_at, completed_at FROM audits
+                    WHERE (domain IS NOT NULL AND domain != '' AND %s ILIKE '%%' || domain || '%%')
+                       OR (domain = %s AND %s != '')
+                    ORDER BY created_at DESC LIMIT 1
+                """, (w_url, dom, dom))
+                d_row = cursor.fetchone()
+                if d_row:
+                    return dict(d_row)
+            return None

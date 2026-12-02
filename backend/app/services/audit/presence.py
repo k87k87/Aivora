@@ -1,7 +1,6 @@
 import json
 import logging
-from typing import Dict, Any, List, Optional
-from urllib.parse import urlparse
+from typing import Dict, Any, List
 
 from app.config_audit import audit_config
 from app.services.serper import fetch_serper_page

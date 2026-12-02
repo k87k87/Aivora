@@ -1,6 +1,6 @@
 "use client";
 
-import { motion } from "framer-motion";
+import { cn } from "@/lib/utils";
 
 interface ScoreRingProps {
   score: number; // 0 to 100
@@ -13,112 +13,88 @@ interface ScoreRingProps {
 
 export default function ScoreRing({
   score,
-  size = 140,
-  strokeWidth = 10,
-  strokeColor: customStrokeColor,
+  size = 96,
+  strokeWidth = 8,
+  strokeColor,
   label,
   sublabel,
 }: ScoreRingProps) {
+  const clampedScore = Math.min(100, Math.max(0, Math.round(score)));
   const radius = (size - strokeWidth) / 2;
   const circumference = 2 * Math.PI * radius;
-  const offset = circumference - (Math.min(100, Math.max(0, score)) / 100) * circumference;
+  const offset = circumference - (circumference * Math.max(clampedScore, 2)) / 100;
 
-  // Determine color scheme based on score or custom
-  let strokeColor = customStrokeColor || "#34D399"; // emerald
-  let glowColor = "rgba(52, 211, 153, 0.35)";
-  if (!customStrokeColor) {
-    if (score < 40) {
-      strokeColor = "#F43F5E"; // rose
-      glowColor = "rgba(244, 63, 94, 0.35)";
-    } else if (score < 70) {
-      strokeColor = "#F59E0B"; // amber
-      glowColor = "rgba(245, 158, 11, 0.35)";
-    }
-  }
-
-  // Dynamic font sizing based on ring diameter and score character length
-  const isCompact = size <= 76;
-  const isMedium = size > 76 && size <= 110;
-  const isThreeDigits = Math.round(score) >= 100;
-
-  const scoreFontSize = isCompact
-    ? isThreeDigits
-      ? "text-[14px] font-bold"
-      : "text-[16px] font-bold"
-    : isMedium
-    ? isThreeDigits
-      ? "text-xl font-bold"
-      : "text-2xl font-bold"
-    : isThreeDigits
-    ? "text-3xl font-bold"
-    : "text-4xl font-bold";
-
-  const percentFontSize = isCompact
-    ? "text-[9px] font-semibold"
-    : isMedium
-    ? "text-xs font-semibold"
-    : "text-sm font-semibold";
+  const tone =
+    clampedScore >= 70
+      ? "success"
+      : clampedScore >= 40
+      ? "warning"
+      : "destructive";
 
   return (
-    <div className="flex flex-col items-center justify-center relative">
-      <div className="relative flex items-center justify-center" style={{ width: size, height: size }}>
+    <div className="flex flex-col items-center justify-center relative select-none">
+      <div
+        className="relative grid place-items-center"
+        style={{ width: size, height: size }}
+      >
         <svg
+          viewBox={`0 0 ${size} ${size}`}
           width={size}
           height={size}
-          className="rotate-[-90deg] overflow-visible"
+          className="-rotate-90"
         >
-          {/* Background track circle */}
+          {/* Background circle */}
           <circle
             cx={size / 2}
             cy={size / 2}
             r={radius}
-            fill="transparent"
-            stroke="rgba(255, 255, 255, 0.08)"
+            fill="none"
             strokeWidth={strokeWidth}
+            className="stroke-muted"
           />
-          {/* Animated active progress circle */}
-          <motion.circle
+
+          {/* Value circle */}
+          <circle
             cx={size / 2}
             cy={size / 2}
             r={radius}
-            fill="transparent"
-            stroke={strokeColor}
+            fill="none"
             strokeWidth={strokeWidth}
             strokeLinecap="round"
             strokeDasharray={circumference}
-            initial={{ strokeDashoffset: circumference }}
-            animate={{ strokeDashoffset: offset }}
-            transition={{ duration: 1.2, ease: "easeOut" }}
-            style={{ filter: `drop-shadow(0 0 8px ${glowColor})` }}
+            strokeDashoffset={offset}
+            className={cn(
+              "transition-[stroke-dashoffset] duration-1000",
+              strokeColor
+                ? ""
+                : tone === "success"
+                ? "stroke-success"
+                : tone === "warning"
+                ? "stroke-warning"
+                : "stroke-destructive"
+            )}
+            style={strokeColor ? { stroke: strokeColor } : undefined}
           />
         </svg>
 
-        {/* Center label */}
-        <div className="absolute inset-0 flex flex-col items-center justify-center text-center select-none pointer-events-none px-1">
-          <div className="flex items-baseline justify-center">
-            <motion.span
-              className={`font-heading tracking-tight text-white leading-none ${scoreFontSize}`}
-              initial={{ opacity: 0, scale: 0.5 }}
-              animate={{ opacity: 1, scale: 1 }}
-              transition={{ duration: 0.6 }}
-            >
-              {Math.round(score)}
-            </motion.span>
-            <span className={`${percentFontSize} text-slate-400 ml-0.5 leading-none`}>%</span>
-          </div>
-          {label && (
-            <span
-              className={`${
-                isCompact ? "text-[8px]" : "text-[11px]"
-              } font-medium text-slate-400 uppercase tracking-wider mt-0.5 leading-none`}
-            >
-              {label}
-            </span>
-          )}
+        {/* Center percentage */}
+        <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+          <span className="font-display text-3xl font-bold leading-none text-foreground">
+            {clampedScore}
+            <span className="text-sm font-normal text-muted-foreground">%</span>
+          </span>
         </div>
       </div>
+
+      {label && (
+        <b className="mt-2 font-mono text-[11px] uppercase tracking-widest text-foreground text-center">
+          {label}
+        </b>
+      )}
       {sublabel && (
-        <span className="text-xs text-slate-400 mt-2 font-medium">{sublabel}</span>
+        <span className="text-xs text-muted-foreground text-center block mt-0.5">
+          {sublabel}
+        </span>
       )}
     </div>
   );

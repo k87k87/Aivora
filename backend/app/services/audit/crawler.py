@@ -5,7 +5,7 @@ import asyncio
 import logging
 import xml.etree.ElementTree as ET
 from urllib.parse import urlparse, urljoin, urlunparse
-from typing import List, Dict, Any, Optional, Set, Tuple
+from typing import List, Dict, Any, Optional, Set
 from urllib.robotparser import RobotFileParser
 
 import httpx
@@ -17,10 +17,8 @@ from app.config_audit import audit_config
 from app.services.site_analyzer import (
     validate_target_host,
     normalize_url,
-    TIMEOUT_SECONDS,
-    MAX_PAGE_BYTES,
-    USER_AGENT as BASE_USER_AGENT,
-    INTERNAL_KEYWORDS
+    request_with_ssl_fallback,
+    TIMEOUT_SECONDS
 )
 from app.services.tavily import search_tavily
 
@@ -227,7 +225,14 @@ class AuditCrawler:
                 max_redirects=3,
                 headers={"User-Agent": AUDIT_USER_AGENT, "Accept": "text/html,application/xhtml+xml"}
             ) as client:
-                res = await client.get(page_url)
+                res, _ = await request_with_ssl_fallback(
+                    client,
+                    "GET",
+                    page_url,
+                    headers={"User-Agent": AUDIT_USER_AGENT, "Accept": "text/html,application/xhtml+xml"},
+                    follow_redirects=True,
+                    timeout=TIMEOUT_SECONDS,
+                )
                 response_time_ms = int((time.time() - start_time) * 1000)
                 
                 # Record redirect history
@@ -299,9 +304,10 @@ class AuditCrawler:
             # Attempt Tavily extract if configured
             if settings.has_tavily():
                 try:
-                    t_res = await search_tavily(f"site:{final_url}", max_results=1)
-                    if t_res and t_res.get("results"):
-                        snippet = t_res["results"][0].get("content", "")
+                    t_res = await search_tavily(f"site:{final_url}")
+                    snippets = t_res.get("snippets", []) if isinstance(t_res, dict) else []
+                    if snippets:
+                        snippet = snippets[0].get("content", "")
                         if len(snippet) > 100:
                             visible_body += " " + snippet
                             words = [w for w in re.split(r"\s+", visible_body) if len(w) > 0]
@@ -439,7 +445,13 @@ class AuditCrawler:
         
         try:
             async with httpx.AsyncClient(timeout=6.0, follow_redirects=True) as client:
-                res = await client.get(robots_url)
+                res, _ = await request_with_ssl_fallback(
+                    client,
+                    "GET",
+                    robots_url,
+                    follow_redirects=True,
+                    timeout=6.0,
+                )
                 if res.status_code == 200:
                     info["present"] = True
                     info["content"] = res.text
@@ -483,7 +495,13 @@ class AuditCrawler:
         async with httpx.AsyncClient(timeout=8.0, follow_redirects=True) as client:
             for s_url in urls_to_try[:3]:
                 try:
-                    res = await client.get(s_url)
+                    res, _ = await request_with_ssl_fallback(
+                        client,
+                        "GET",
+                        s_url,
+                        follow_redirects=True,
+                        timeout=8.0,
+                    )
                     if res.status_code == 200:
                         root = ET.fromstring(res.content)
                         # Check if sitemapindex
@@ -492,7 +510,13 @@ class AuditCrawler:
                                 sub_loc = (sitemap_elem.text or "").strip()
                                 if sub_loc:
                                     try:
-                                        sub_res = await client.get(sub_loc)
+                                        sub_res, _ = await request_with_ssl_fallback(
+                                            client,
+                                            "GET",
+                                            sub_loc,
+                                            follow_redirects=True,
+                                            timeout=8.0,
+                                        )
                                         if sub_res.status_code == 200:
                                             sub_root = ET.fromstring(sub_res.content)
                                             for loc_elem in sub_root.findall("{*}url/{*}loc"):
@@ -543,7 +567,7 @@ class AuditCrawler:
                 else:
                     alt_host = "www." + host
                 alt_url = f"https://{alt_host}/"
-                res_alt = await client.get(alt_url)
+                res_alt, _ = await request_with_ssl_fallback(client, "GET", alt_url, follow_redirects=False, timeout=6.0)
                 # If it redirects to the primary host, that's consistent
                 if res_alt.status_code in (301, 302):
                     facts["www_consistency"] = True
@@ -553,7 +577,7 @@ class AuditCrawler:
             # 3. Custom 404 test
             try:
                 fake_404_url = urljoin(self.base_origin, "/xyz-page-not-found-404-audit-check")
-                res_404 = await client.get(fake_404_url)
+                res_404, _ = await request_with_ssl_fallback(client, "GET", fake_404_url, follow_redirects=False, timeout=6.0)
                 if res_404.status_code == 404 and len(res_404.text) > 150:
                     facts["custom_404"] = True
             except Exception:
@@ -578,9 +602,9 @@ class AuditCrawler:
             for link, is_internal in sampled:
                 try:
                     # HEAD first, fallback to GET
-                    res = await client.head(link)
+                    res, _ = await request_with_ssl_fallback(client, "HEAD", link, follow_redirects=True, timeout=6.0)
                     if res.status_code >= 400:
-                        res = await client.get(link)
+                        res, _ = await request_with_ssl_fallback(client, "GET", link, follow_redirects=True, timeout=6.0)
                     if res.status_code >= 400:
                         entry = {"url": link, "status": res.status_code}
                         if is_internal:

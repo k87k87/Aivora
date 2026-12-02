@@ -57,13 +57,26 @@ async def export_run_csv(run_id: str):
     writer = csv.writer(output)
 
     # Header metadata
-    business = run_data.get("business", {})
-    summary = run_data.get("summary", {})
+    business = run_data.get("business", {}) or {}
+    profile = run_data.get("profile", {}) or {}
+    summary = run_data.get("summary", {}) or {}
+    audit = run_data.get("audit") or {}
+    audit_scores = audit.get("scores", {}) if audit else {}
+
+    biz_name = profile.get("business_name") or business.get("name") or "N/A"
+    biz_type = profile.get("business_type") or business.get("type") or "N/A"
+    city = profile.get("location", {}).get("city") or business.get("city") or ""
+    country = profile.get("location", {}).get("country") or business.get("country") or ""
+
+    audit_overall = audit_scores.get("overall")
+    audit_coverage = audit_scores.get("coverage")
+
     writer.writerow(["AI Visibility Checker - Export Report"])
-    writer.writerow(["Business Name", business.get("name", "N/A")])
-    writer.writerow(["Type", business.get("type", "N/A")])
-    writer.writerow(["Location", f"{business.get('city', '')}, {business.get('country', '')}"])
+    writer.writerow(["Business Name", biz_name])
+    writer.writerow(["Type", biz_type])
+    writer.writerow(["Location", f"{city}, {country}".strip(", ")])
     writer.writerow(["Overall Visibility Score", f"{summary.get('overall_visibility_score', 0)}%"])
+    writer.writerow(["Website Technical Audit Score", f"{audit_overall}%" if audit_overall is not None else "N/A"])
     writer.writerow(["Average Rank When Found", summary.get("average_rank") or "N/A"])
     writer.writerow(["Exported At", run_data.get("completed_at") or run_data.get("created_at")])
     writer.writerow([])

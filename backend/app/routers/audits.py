@@ -1,15 +1,12 @@
 import uuid
-import json
 import asyncio
 import logging
-from typing import Optional, List, Dict, Any, Literal
+from typing import Optional, Any, Literal
 from fastapi import APIRouter, HTTPException, BackgroundTasks, Query
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 
-from app.config import settings
 from app.config_audit import audit_config
-from app.models import BusinessProfile
-from app.services.site_analyzer import normalize_url, validate_target_host
+from app.services.site_analyzer import normalize_url
 from app.services.audit.crawler import AuditCrawler, get_registered_domain
 from app.services.audit.registry import run_all_checks, get_audit_metadata
 from app.services.audit.scoring import calculate_audit_scores
@@ -31,8 +28,7 @@ from app.db import (
     is_audit_running_for_domain,
     get_latest_completed_audit_for_domain,
     get_latest_audit_for_run,
-    get_run,
-    get_connection
+    get_run
 )
 
 logger = logging.getLogger(__name__)
@@ -98,7 +94,7 @@ async def _execute_audit_pipeline(
         try:
             crawl_data = await asyncio.wait_for(
                 crawler.crawl(),
-                timeout=float(audit_config.TIMEOUT_SECONDS)
+                timeout=min(float(audit_config.TIMEOUT_SECONDS), 40.0)
             )
         except asyncio.TimeoutError:
             logger.warning(f"Audit {audit_id} crawl hit timeout; continuing with collected partial pages.")
@@ -152,6 +148,11 @@ async def _execute_audit_pipeline(
         # Compute scores & priority ordering
         scores = calculate_audit_scores(findings, run_summary)
         save_audit_findings(audit_id, findings)
+        update_audit_status(
+            audit_id=audit_id,
+            status="running",
+            scores=scores
+        )
 
         # 4. Content Gap Analysis
         await progress_hook("analysing_gaps", 90, 100, "")
@@ -177,6 +178,11 @@ async def _execute_audit_pipeline(
             if run_summary:
                 scores = calculate_audit_scores(findings, run_summary)
                 save_audit_findings(audit_id, findings)
+                update_audit_status(
+                    audit_id=audit_id,
+                    status="running",
+                    scores=scores
+                )
 
         missed_prompts = []
         if run_results:
@@ -286,10 +292,11 @@ async def create_new_audit(
 @router.get("/by-run/{run_id}")
 async def get_audit_by_run(run_id: str):
     """Retrieve the latest audit created for a specific visibility run."""
-    audit = get_latest_audit_for_run(run_id)
-    if not audit:
+    audit_stub = get_latest_audit_for_run(run_id)
+    if not audit_stub:
         raise HTTPException(status_code=404, detail="No audit found for this run_id.")
-    return audit
+    full_audit = get_audit(audit_stub["id"])
+    return full_audit or audit_stub
 
 @router.get("/{audit_id}")
 async def get_audit_details(audit_id: str):

@@ -1,4 +1,4 @@
-from typing import Dict, Any, List
+from typing import Dict, Any
 from app.services.audit.checks.technical import BaseCheck
 
 def is_profile_online_only(profile: Any) -> bool:

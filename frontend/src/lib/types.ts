@@ -137,6 +137,8 @@ export interface RunHistoryItem {
   overall_visibility_score: number;
   status: string;
   created_at: string;
+  audit_score?: number | null;
+  audit_status?: string | null;
 }
 
 export interface HealthResponse {
